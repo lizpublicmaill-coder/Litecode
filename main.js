@@ -1,5 +1,7 @@
 const { app, BrowserWindow, ipcMain, shell, dialog } = require('electron');
 const fs = require('fs'), path = require('path');
+// Fixed data folder (%APPDATA%\LiteCode) regardless of how the app is packaged.
+app.setPath('userData', path.join(app.getPath('appData'), 'LiteCode'));
 const aborts = new Map();
 const cfgFile = () => path.join(app.getPath('userData'), 'config.json');
 const defDir = () => app.getPath('userData');
@@ -101,8 +103,27 @@ ipcMain.handle('chat:start', async (e, { id, p, messages: raw, system, effort })
   finally { aborts.delete(id); }
 });
 
+// One-time copy of chats/settings from the old "LiteChat" data folder (the old folder is left untouched).
+function migrateOldData() {
+  try {
+    const cur = app.getPath('userData');
+    if (fs.existsSync(path.join(cur, 'data.json')) || fs.existsSync(path.join(cur, 'config.json'))) return;
+    for (const n of ['LiteChat', 'litechat']) {
+      const old = path.join(app.getPath('appData'), n);
+      let copied = false;
+      for (const f of ['data.json', 'config.json']) {
+        const s = path.join(old, f);
+        if (fs.existsSync(s)) { fs.mkdirSync(cur, { recursive: true }); fs.copyFileSync(s, path.join(cur, f)); copied = true; }
+      }
+      if (copied) return;
+    }
+  } catch {}
+}
+
 app.whenReady().then(() => {
-  const w = new BrowserWindow({ width: 1100, height: 750, backgroundColor: '#17181c', autoHideMenuBar: true,
+  migrateOldData();
+  const w = new BrowserWindow({ width: 1100, height: 750, backgroundColor: '#15151f', autoHideMenuBar: true, title: 'LiteCode',
+    icon: path.join(__dirname, 'assets', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true } });
   w.loadFile('index.html');
 });

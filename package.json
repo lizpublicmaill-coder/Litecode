@@ -1,7 +1,7 @@
 {
-  "name": "litechat",
+  "name": "litecode",
   "version": "1.0.0",
-  "description": "Lightweight multi-provider AI chat",
+  "description": "LiteCode - lightweight multi-provider AI chat and local coding agent",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
@@ -17,17 +17,19 @@
     "@capacitor/android": "^6.2.0"
   },
   "build": {
-    "appId": "com.litechat.app",
-    "productName": "LiteChat",
+    "appId": "com.litecode.app",
+    "productName": "LiteCode",
     "compression": "maximum",
     "files": [
       "main.js",
       "preload.js",
       "index.html",
-      "agent/**/*"
+      "agent/**/*",
+      "assets/**/*"
     ],
     "win": {
-      "target": "portable"
+      "target": "portable",
+      "icon": "build/icon.ico"
     },
     "electronLanguages": [
       "en-US"

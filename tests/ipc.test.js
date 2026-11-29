@@ -39,7 +39,7 @@ function fakeModelServer(script) {
 const tc = (id, name, args) => ({ id, type: 'function', function: { name, arguments: JSON.stringify(args) } });
 
 test('agent:run end to end: confirmation round trip, tool execution, log file, final text', async () => {
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'litechat-ipc-'));
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'litecode-ipc-'));
   const root = path.join(base, 'ws'); fs.mkdirSync(root);
   const userData = path.join(base, 'ud'); fs.mkdirSync(userData);
   fs.writeFileSync(path.join(root, 'notes.txt'), 'hello\n');
@@ -84,7 +84,7 @@ test('agent:run end to end: confirmation round trip, tool execution, log file, f
 });
 
 test('agent:run: read-only config exposes only 4 tools; denial and missing workspace are handled', async () => {
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'litechat-ipc-'));
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'litecode-ipc-'));
   const root = path.join(base, 'ws'); fs.mkdirSync(root);
   const m = await fakeModelServer([
     { role: 'assistant', content: null, tool_calls: [tc('w', 'write', { filePath: 'x.txt', content: 'no' })] },
@@ -104,7 +104,7 @@ test('agent:run: read-only config exposes only 4 tools; denial and missing works
 });
 
 test('agent:stop aborts a pending confirmation and denies it', async () => {
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'litechat-ipc-'));
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'litecode-ipc-'));
   const root = path.join(base, 'ws'); fs.mkdirSync(root);
   const m = await fakeModelServer([{ role: 'assistant', content: null, tool_calls: [tc('w', 'write', { filePath: 'x.txt', content: 'x' })] }]);
   try {

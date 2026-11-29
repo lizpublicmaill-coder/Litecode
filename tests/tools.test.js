@@ -10,7 +10,7 @@ const { redact } = require('../agent/redact');
 const { runAgent } = require('../agent/loop');
 
 function tmpWorkspace() {
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'litechat-test-'));
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'litecode-test-'));
   const root = path.join(base, 'ws');
   fs.mkdirSync(root);
   return { base, root };
@@ -237,7 +237,7 @@ test('dangerous bash needs explicit approval even in auto-approve mode', async (
 
 test('bash: confirmation, cwd is the workspace, env vars are not exposed, timeout works', async () => {
   const { root } = tmpWorkspace();
-  process.env.LITECHAT_TEST_SECRET = 'super-secret-value-123';
+  process.env.LITECODE_TEST_SECRET = 'super-secret-value-123';
   process.env.OPENAI_API_KEY = 'sk-testtesttesttesttesttest';
   try {
     const denied = createDispatcher({ root, confirm: async () => false });
@@ -248,7 +248,7 @@ test('bash: confirmation, cwd is the workspace, env vars are not exposed, timeou
     assert.equal(cwd.ok, true);
     assert.equal(fs.realpathSync(cwd.stdout.trim()), fs.realpathSync(root));
 
-    const env = await call(d, 'bash', { command: 'node -p "String(process.env.LITECHAT_TEST_SECRET) + \'|\' + String(process.env.OPENAI_API_KEY)"' });
+    const env = await call(d, 'bash', { command: 'node -p "String(process.env.LITECODE_TEST_SECRET) + \'|\' + String(process.env.OPENAI_API_KEY)"' });
     assert.equal(env.stdout.trim(), 'undefined|undefined');
 
     const fail = await call(d, 'bash', { command: 'node -e "process.exit(3)"' });
@@ -257,7 +257,7 @@ test('bash: confirmation, cwd is the workspace, env vars are not exposed, timeou
     const slow = await call(d, 'bash', { command: 'node -e "setTimeout(()=>{},30000)"', timeoutMs: 1000 });
     assert.equal(slow.ok, false);
     assert.match(slow.error, /timed out/);
-  } finally { delete process.env.LITECHAT_TEST_SECRET; delete process.env.OPENAI_API_KEY; }
+  } finally { delete process.env.LITECODE_TEST_SECRET; delete process.env.OPENAI_API_KEY; }
 });
 
 /* ---------------------------- redaction & logging ---------------------------- */

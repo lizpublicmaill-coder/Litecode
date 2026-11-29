@@ -405,7 +405,7 @@ function createDispatcher(opts = {}) {
       if (!(await approve({ tool: 'webfetch', summary: 'Fetch URL', detail: u.href }))) throw new ToolError('The user denied this fetch.');
       let res;
       for (let hop = 0; hop <= 3; hop++) {
-        res = await fetchImpl(u.href, { redirect: 'manual', signal: AbortSignal.timeout(15000), headers: { 'User-Agent': 'LiteChat-Agent/1.0' } });
+        res = await fetchImpl(u.href, { redirect: 'manual', signal: AbortSignal.timeout(15000), headers: { 'User-Agent': 'LiteCode-Agent/1.0' } });
         const loc = res.status >= 300 && res.status < 400 && res.headers.get('location');
         if (!loc) break;
         u = new URL(loc, u);
