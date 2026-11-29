@@ -24,19 +24,22 @@ jobs:
       - run: npm install
       - run: node scripts/prep-mobile.js
       - run: npx cap add android
+      - name: Generate launcher icon from build/icon-only.png
+        continue-on-error: true   # untested in this repo; if it fails the APK just keeps the default icon
+        run: npx --yes @capacitor/assets generate --android --assetPath build --iconBackgroundColor '#15151f' --iconBackgroundColorDark '#15151f'
       - run: npx cap sync android
       - name: Build debug APK
         working-directory: android
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug
-      - run: cp android/app/build/outputs/apk/debug/app-debug.apk LiteChat.apk
+      - run: cp android/app/build/outputs/apk/debug/app-debug.apk LiteCode.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: LiteChat-android
-          path: LiteChat.apk
+          name: LiteCode-android
+          path: LiteCode.apk
       - name: Publish release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: LiteChat.apk
+          files: LiteCode.apk
