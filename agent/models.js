@@ -22,19 +22,24 @@ async function post(fetchImpl, url, headers, body, signal) {
 
 function openaiChat(p, base, fetchImpl, effort) {
   return async (messages, tools, signal) => {
-    const msgs = messages.map(m => {
+    const msgs = [];
+    let imgs = [];   // tool messages cannot carry images in this API: attach them as one user message after the tool block
+    const flush = () => { if (imgs.length) { msgs.push({ role: 'user', content: [{ type: 'text', text: 'Screenshot(s) returned by the tool above:' }, ...imgs.map(i => ({ type: 'image_url', image_url: { url: `data:${i.mime};base64,${i.data}` } }))] }); imgs = []; } };
+    for (const m of messages) {
+      if (m.role !== 'tool') flush();
       if (m.role === 'assistant' && m.tool_calls?.length)
-        return { role: 'assistant', content: m.content || null, tool_calls: m.tool_calls.map(c => ({ id: c.id, type: 'function', function: { name: c.name, arguments: argsStr(c) } })) };
-      if (m.role === 'tool') return { role: 'tool', tool_call_id: m.tool_call_id, content: m.content };
-      return { role: m.role, content: m.content };
-    });
+        msgs.push({ role: 'assistant', content: m.content || null, tool_calls: m.tool_calls.map(c => ({ id: c.id, type: 'function', function: { name: c.name, arguments: argsStr(c) } })) });
+      else if (m.role === 'tool') { msgs.push({ role: 'tool', tool_call_id: m.tool_call_id, content: m.content }); if (m.images) imgs.push(...m.images); }
+      else msgs.push({ role: m.role, content: m.content });
+    }
+    flush();
     const body = { model: p.model, messages: msgs };
     if (tools?.length) body.tools = tools.map(t => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } }));
     applyEffort(body, p, effort);
     const j = await post(fetchImpl, base + '/chat/completions', p.apiKey ? { Authorization: 'Bearer ' + p.apiKey } : {}, body, signal);
     const msg = j.choices?.[0]?.message;
     if (!msg) throw new Error('Provider returned no message');
-    return { text: msg.content || '', tool_calls: (msg.tool_calls || []).map(tc => ({ id: tc.id, name: tc.function?.name, arguments: tc.function?.arguments || '{}' })) };
+    return { text: msg.content || '', thinking: String(msg.reasoning_content || msg.reasoning || ''), tool_calls: (msg.tool_calls || []).map(tc => ({ id: tc.id, name: tc.function?.name, arguments: tc.function?.arguments || '{}' })) };
   };
 }
 
@@ -50,7 +55,9 @@ function anthropicChat(p, base, fetchImpl, effort) {
           ...(m.tool_calls || []).map(c => ({ type: 'tool_use', id: c.id, name: c.name, input: argsObj(c) })),
         ] });
       } else if (m.role === 'tool') {
-        const block = { type: 'tool_result', tool_use_id: m.tool_call_id, content: m.content };
+        const block = { type: 'tool_result', tool_use_id: m.tool_call_id, content: m.images?.length
+          ? [{ type: 'text', text: m.content }, ...m.images.map(i => ({ type: 'image', source: { type: 'base64', media_type: i.mime, data: i.data } }))]
+          : m.content };
         const last = out[out.length - 1];
         if (last && last.role === 'user' && Array.isArray(last.content) && last.content[0]?.type === 'tool_result') last.content.push(block);
         else out.push({ role: 'user', content: [block] });
@@ -63,6 +70,7 @@ function anthropicChat(p, base, fetchImpl, effort) {
     const blocks = j.content || [];
     return {
       text: blocks.filter(b => b.type === 'text').map(b => b.text).join(''),
+      thinking: blocks.filter(b => b.type === 'thinking' && b.thinking).map(b => b.thinking).join('\n\n'),
       tool_calls: blocks.filter(b => b.type === 'tool_use').map(b => ({ id: b.id, name: b.name, arguments: b.input || {} })),
       raw: blocks,
     };
@@ -86,8 +94,11 @@ function geminiChat(p, base, fetchImpl, effort) {
         if (!resp || typeof resp !== 'object' || Array.isArray(resp)) resp = { result: m.content };
         const part = { functionResponse: { name: m.name, response: resp } };
         const last = contents[contents.length - 1];
-        if (last && last.role === 'user' && last.parts[0]?.functionResponse) last.parts.push(part);
-        else contents.push({ role: 'user', parts: [part] });
+        const target = last && last.role === 'user' && last.parts[0]?.functionResponse ? last : contents[contents.push({ role: 'user', parts: [] }) - 1];
+        // function responses first, then any screenshots as inline image parts in the same turn
+        const fi = target.parts.findLastIndex ? target.parts.findLastIndex(x => x.functionResponse) : target.parts.length - 1;
+        target.parts.splice(fi + 1, 0, part);
+        if (m.images) target.parts.push(...m.images.map(i => ({ inlineData: { mimeType: i.mime, data: i.data } })));
       } else contents.push({ role: 'user', parts: [{ text: m.content }] });
     }
     const body = { contents, ...(system && { systemInstruction: { parts: [{ text: system }] } }) };
@@ -98,6 +109,7 @@ function geminiChat(p, base, fetchImpl, effort) {
     if (!parts) throw new Error('Gemini returned no content' + (j.promptFeedback?.blockReason ? ` (blocked: ${j.promptFeedback.blockReason})` : ''));
     return {
       text: parts.filter(x => x.text && !x.thought).map(x => x.text).join(''),
+      thinking: parts.filter(x => x.text && x.thought).map(x => x.text).join('\n\n'),
       tool_calls: parts.filter(x => x.functionCall).map(x => ({ id: 'call_' + (++n), name: x.functionCall.name, arguments: x.functionCall.args || {} })),
       raw: parts,
     };

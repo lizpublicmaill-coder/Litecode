@@ -93,6 +93,10 @@ ipcMain.handle('chat:start', async (e, { id, p, messages: raw, system, effort })
         const d = l.slice(5).trim(); if (d === '[DONE]') continue;
         try {
           const j = JSON.parse(d);
+          const th = p.type === 'gemini' ? (j.candidates?.[0]?.content?.parts || []).filter(x => x.thought && x.text).map(x => x.text).join('')
+            : p.type === 'anthropic' ? (j.type === 'content_block_delta' && j.delta?.type === 'thinking_delta' ? j.delta.thinking : '')
+            : (j.choices?.[0]?.delta?.reasoning_content || j.choices?.[0]?.delta?.reasoning || '');
+          if (th) send('think', th);
           const txt = p.type === 'gemini' ? (j.candidates?.[0]?.content?.parts || []).filter(x => !x.thought).map(x => x.text || '').join('') : p.type === 'anthropic' ? (j.type === 'content_block_delta' ? j.delta?.text : '') : j.choices?.[0]?.delta?.content;
           if (txt) send('delta', txt);
         } catch {}

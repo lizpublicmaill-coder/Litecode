@@ -26,12 +26,13 @@ function buildVars({bg,text,accent}){
 }
 const themeBase=t=>!t||t.id==='default'?null:t.id==='custom'?t.custom:THEMES[t.id]||null;
 function applyTheme(t){
-  const root=document.documentElement,b=themeBase(t);
+  const root=document.documentElement,b=themeBase(t),simple=root.classList.contains('simple');
   THEME_VARS.forEach(k=>root.style.removeProperty(k));
   if(!b){root.style.colorScheme='dark';root.classList.remove('light');return;}
-  const r=buildVars(b);for(const k in r.v)root.style.setProperty(k,r.v[k]);
+  const r=buildVars(b);for(const k in r.v)root.style.setProperty(k,r.v[k]);if(simple)root.style.setProperty('--grad',r.v['--a']);
   root.style.colorScheme=r.dark?'dark':'light';root.classList.toggle('light',!r.dark);
 }
+try{if(localStorage.getItem('lc-simple')==='1')document.documentElement.classList.add('simple');}catch(e){}
 try{applyTheme(JSON.parse(localStorage.getItem('lc-theme')||'null'));if(localStorage.getItem('lc-side')==='1')document.documentElement.classList.add('collapsed');}catch(e){}
 </script>
 <style>
@@ -69,7 +70,7 @@ svg{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:
 html.light .mark{background:#15151f;border-radius:9px;padding:4px}
 #new{width:100%;padding:10px;font-weight:600}
 #chats{flex:1;overflow:auto;display:flex;flex-direction:column;gap:2px;margin:0 -4px;padding:0 4px}
-.c{padding:9px 10px;border-radius:10px;cursor:pointer;display:flex;align-items:center;gap:8px;color:var(--m);transition:background .12s}
+.c{padding:9px 10px;border-radius:10px;cursor:pointer;display:flex;align-items:center;gap:8px;color:color-mix(in srgb,var(--t) 75%,var(--bg));transition:background .12s}
 .c .ti{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .c .x{opacity:0;border-radius:6px;padding:2px 4px;line-height:1}
 .c:hover{background:var(--card);color:var(--t)}.c:hover .x{opacity:.7}.c .x:hover{opacity:1;color:var(--danger)}
@@ -87,6 +88,8 @@ html.light .mark{background:#15151f;border-radius:9px;padding:4px}
 #agentb.on{color:var(--on-a);background:var(--grad);border-color:transparent}
 #optpanel{display:none;position:absolute;right:16px;top:56px;width:340px;max-width:calc(100% - 32px);z-index:12;background:var(--side);border:1px solid var(--line2);border-radius:14px;padding:14px;flex-direction:column;gap:6px;box-shadow:0 20px 60px #0008;animation:in .15s ease both}
 #optpanel label{font-size:12px;color:var(--m);font-weight:600;margin-top:4px}
+#optpanel label.chk{display:flex;align-items:center;gap:8px;color:var(--t);font-size:13px;cursor:pointer;margin-top:10px}
+#optpanel label.chk input{width:16px;height:16px;padding:0;accent-color:var(--a)}
 #optpanel textarea{resize:vertical;min-height:70px}
 #agentbar{display:none;align-items:center;gap:10px;padding:8px 16px;border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--a) 6%,transparent);flex-wrap:wrap}
 #agentbar select{width:auto;padding:6px 30px 6px 10px}#agentbar .ahint{color:var(--m);font-size:12px}
@@ -97,13 +100,19 @@ html.light .mark{background:#15151f;border-radius:9px;padding:4px}
 #csum{font-weight:600}#cdlg.danger #csum{color:var(--danger)}
 #cdet{max-height:280px;overflow:auto;margin:6px 0 0;white-space:pre-wrap;word-break:break-word}
 #cdlg .db{padding:16px 20px;overflow:auto;display:flex;flex-direction:column;gap:6px}
-#cdlg .df{padding:14px 20px;border-top:1px solid var(--line);display:flex;gap:8px}
+#cdlg .df{padding:14px 20px;border-top:1px solid var(--line2);background:var(--side);display:flex;gap:8px}
 #msgs{flex:1;overflow:auto;padding:28px 0 12px;scroll-behavior:smooth}
-#msgs>.m{max-width:780px;margin:0 auto 22px;padding:0 24px;display:flex;gap:14px;animation:in .25s ease both}
+#msgs>.m{max-width:800px;margin:0 auto 22px;padding:0 24px;display:flex;gap:14px;animation:in .25s ease both}
 @keyframes in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
-.av{width:30px;height:30px;border-radius:10px;flex:none;display:grid;place-items:center;font-size:12px;font-weight:700;margin-top:2px}
-.m.assistant .av{background:var(--grad);color:var(--on-a)}
-.m.user .av{background:var(--card2);color:var(--m);border:1px solid var(--line)}
+.av{width:30px;height:30px;border-radius:10px;flex:none;display:grid;place-items:center;font:700 18px/1 "Cascadia Code",Consolas,monospace;margin-top:2px;background:var(--card2);border:1px solid var(--line)}
+.m.assistant .av{color:var(--cursor)}
+.m.user .av{color:var(--a2)}
+details.think{margin:0 0 10px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--m);font-size:13px}
+details.think summary{cursor:pointer;padding:7px 12px;list-style:none;display:flex;align-items:center;gap:7px;font-weight:600;user-select:none}
+details.think summary::-webkit-details-marker{display:none}
+details.think summary::before{content:'›';font-size:16px;line-height:1;transition:transform .15s}
+details.think[open] summary::before{transform:rotate(90deg)}
+details.think .tt{padding:0 12px 10px;white-space:pre-wrap;word-break:break-word;max-height:260px;overflow:auto;line-height:1.55}
 .col{flex:1;min-width:0}
 .body{line-height:1.65;word-break:break-word}
 .m.user .body{background:var(--card);border:1px solid var(--line);padding:10px 14px;border-radius:4px 16px 16px 16px;white-space:pre-wrap;display:inline-block;max-width:100%}
@@ -130,9 +139,9 @@ pre:hover button{opacity:1}
 #empty p{margin:0;max-width:380px}
 
 /* composer */
-#pv{max-width:780px;width:100%;margin:0 auto;padding:0 24px;display:flex;gap:8px;flex-wrap:wrap}
+#pv{max-width:800px;width:100%;margin:0 auto;padding:0 24px;display:flex;gap:8px;flex-wrap:wrap}
 #pv img{height:60px;border-radius:10px;cursor:pointer;border:1px solid var(--line);margin-bottom:6px;transition:opacity .15s}#pv img:hover{opacity:.5}
-#bar{max-width:780px;width:100%;margin:0 auto;padding:6px 24px 22px}
+#bar{max-width:800px;width:100%;margin:0 auto;padding:6px 24px 22px}
 .box{display:flex;align-items:flex-end;gap:6px;background:var(--card);border:1px solid var(--line2);border-radius:18px;padding:8px 8px 8px 10px;box-shadow:0 8px 30px #0004;transition:border-color .15s,box-shadow .15s}
 .box:focus-within{border-color:var(--a);box-shadow:0 8px 30px #0004,0 0 0 3px color-mix(in srgb,var(--a) 15%,transparent)}
 #in{flex:1;resize:none;height:36px;min-height:36px;max-height:200px;border:0;background:transparent;padding:6px 4px;box-shadow:none!important;line-height:1.5}
@@ -152,6 +161,7 @@ pre:hover button{opacity:1}
 .df{padding:14px 20px;border-top:1px solid var(--line);display:flex;gap:8px}
 #dlg label{font-size:12px;color:var(--m);margin-top:8px;font-weight:600}
 #dlg .db>*{flex:none}
+#pane-prov .db>*{max-width:600px;width:100%}
 .g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.g2 label{margin-top:8px}
 .g2>div{display:flex;flex-direction:column;gap:6px}
 .mrow{display:flex;gap:8px}.mrow input{flex:1}.mrow button{width:auto}
@@ -168,7 +178,29 @@ pre:hover button{opacity:1}
 #custom.on{display:grid}#custom>div{display:flex;flex-direction:column;gap:6px}
 #custom input[type=color]{width:100%;height:40px;padding:3px;cursor:pointer}
 #dirp{font:13px "Cascadia Code",Consolas,monospace;word-break:break-all;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
-.note{color:var(--m);font-size:12px;margin:2px 0 0}
+.note{color:color-mix(in srgb,var(--t) 72%,var(--bg));font-size:13.5px;line-height:1.5;margin:6px 0 0}
+@keyframes spin{to{transform:rotate(360deg)}}
+.spin{animation:spin .8s linear infinite}
+button:disabled{opacity:.7;cursor:progress}
+.sw2{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);cursor:pointer;margin-top:8px}
+.sw2 input{width:18px;height:18px;padding:0;accent-color:var(--a);flex:none}
+.sw2 b{display:block;font-size:13px}.sw2 span{color:var(--m);font-size:12px}
+#emptybtn{margin-top:12px;padding:10px 22px}
+/* simple interface mode: flat, no gradients, glows, blur, shadows or motion */
+html.simple *{box-shadow:none!important;text-shadow:none!important;backdrop-filter:none!important;animation-duration:.001s!important;transition:none!important}
+html.simple{--grad:var(--a)}
+html.simple .spin{animation-duration:.8s!important}
+html.simple #main{background:var(--bg)}
+html.simple #empty h2{background:none;-webkit-text-fill-color:currentColor;color:var(--t);font-size:20px}
+html.simple #empty .prompt .cursor{animation:none}
+html.simple .c.on{box-shadow:none!important;border-left:2px solid var(--a)}
+html.simple #agentbar{background:transparent}
+html.simple #top{background:var(--bg)}
+html.simple input:focus,html.simple select:focus,html.simple textarea:focus{box-shadow:none}
+html.simple .box:focus-within{box-shadow:none}
+html.simple #dlg,html.simple #cdlg{background:#000a}
+html.simple .brand .mark{display:none}
+html.simple .typing i{animation:none;opacity:.6}
 #toast{position:fixed;bottom:96px;left:50%;transform:translateX(-50%);background:var(--card2);border:1px solid var(--line2);padding:10px 16px;border-radius:12px;display:none;z-index:50;max-width:80vw;box-shadow:0 10px 40px #0006}
 
 @media(max-width:700px){
@@ -206,11 +238,14 @@ pre:hover button{opacity:1}
   <div id="optpanel">
     <label for="eff">Thinking</label>
     <select id="eff"><option value="auto">Default</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="max">Max</option></select>
+    <label class="chk"><input type="checkbox" id="showthink"> Show model thinking</label>
+    <p class="note" style="margin:0">Appears when the model returns its reasoning. Pick a Thinking level above to ask for it.</p>
     <label for="sys">System prompt</label>
     <textarea id="sys" placeholder="Optional instructions for the model"></textarea>
   </div>
   <div id="agentbar"><button id="aws" class="ghost" title="Choose workspace folder"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg><span id="awsn">Choose workspace…</span></button>
     <select id="aperm" title="What the agent may do"><option value="readonly">Read-only (list, read, search)</option><option value="ask">Ask before changes</option><option value="auto">Auto-approve changes</option></select>
+    <select id="adesk" title="Let the agent see your screen and use the mouse/keyboard (Windows)" style="display:none"><option value="off">Computer: off</option><option value="ask">Computer: ask each time</option><option value="auto">Computer: automatic</option></select>
     <span class="ahint">The model can only request tools; this app runs them inside the workspace.</span></div>
   <div id="msgs"></div><div id="pv"></div>
   <div id="bar"><div class="box">
@@ -244,6 +279,7 @@ pre:hover button{opacity:1}
         <div><label>Text</label><input type="color" id="ctx"></div>
         <div><label>Accent</label><input type="color" id="cac"></div>
       </div>
+      <label class="sw2" for="simple"><input type="checkbox" id="simple"><div><b>Simple interface</b><span>Flat colours only: no gradients, glows, blur, shadows or animation.</span></div></label>
       <p class="note">Pick a preset, or choose Custom to set your own three colours. Everything else is derived from them.</p>
     </div>
   </div>
@@ -290,18 +326,24 @@ function renderBody(el,text,role){
     b.onclick=()=>{navigator.clipboard.writeText(pre.querySelector('code').textContent);b.textContent='Copied';setTimeout(()=>b.textContent='Copy',1200);};pre.appendChild(b);});
   el.querySelectorAll('a[data-u]').forEach(a=>a.onclick=()=>api.open(a.dataset.u));
 }
+function setThink(textEl,text,open){
+  if(S.showThink===false||!text)return;
+  let d=textEl.previousElementSibling;
+  if(!d||!d.classList.contains('think')){d=document.createElement('details');d.className='think';d.open=!!open;d.innerHTML='<summary>Thinking</summary><div class="tt"></div>';textEl.parentNode.insertBefore(d,textEl);}
+  const tt=d.querySelector('.tt'),stick=tt.scrollTop+tt.clientHeight>=tt.scrollHeight-8;tt.textContent=text;if(stick)tt.scrollTop=tt.scrollHeight;
+}
 function renderMsgs(){
   const box=$('msgs');box.innerHTML='';const c=chat();
-  if(!c||!c.messages.length){box.innerHTML='<div id="empty"><svg class="prompt" viewBox="760 596 430 276" role="img" aria-label="LiteCode prompt"><polygon class="chev" points="770,608 860,608 988,734 860,860 770,860 898,734"/><rect class="cursor" x="1030" y="822" width="150" height="38"/></svg><h2>How can I help?</h2><p>Add a provider in Settings, then start typing.</p></div>';return;}
+  if(!c||!c.messages.length){box.innerHTML='<div id="empty"><svg class="prompt" viewBox="760 596 430 276" role="img" aria-label="LiteCode prompt"><polygon class="chev" points="770,608 860,608 988,734 860,860 770,860 898,734"/><rect class="cursor" x="1030" y="822" width="150" height="38"/></svg><h2>How can I help?</h2>'+(S.providers.length?'<p>Type a message below to start.</p>':'<p>Add a provider in Settings, then start typing.</p><button id="emptybtn" class="primary">Open Settings</button>')+'</div>';const eb=$('emptybtn');if(eb)eb.onclick=()=>openSettings('prov');return;}
   c.messages.forEach(m=>{const d=document.createElement('div');d.className='m '+m.role;
-    d.innerHTML='<div class="av"></div><div class="col"><div class="body"></div></div>';d.firstChild.textContent=m.role==='user'?'You':'AI';
+    d.innerHTML='<div class="av"></div><div class="col"><div class="body"></div></div>';d.firstChild.textContent=m.role==='user'?'>':'<';d.firstChild.title=m.role==='user'?'You':'AI';
     const body=d.querySelector('.body');
     (m.images||[]).forEach(src=>{const i=document.createElement('img');i.src=src;body.appendChild(i);});
-    const t=document.createElement('div');body.appendChild(t);renderBody(t,m.content,m.role);box.appendChild(d);});
+    const t=document.createElement('div');body.appendChild(t);if(m.thinking)setThink(t,m.thinking,false);renderBody(t,m.content,m.role);box.appendChild(d);});
   box.scrollTop=box.scrollHeight;
 }
 function syncOpts(){
-  $('eff').value=S.effort||'auto';$('sys').value=S.sys||'';
+  $('eff').value=S.effort||'auto';$('sys').value=S.sys||'';$('showthink').checked=S.showThink!==false;
   $('optb').classList.toggle('set',(S.effort&&S.effort!=='auto')||!!(S.sys&&S.sys.trim()));
 }
 function renderSide(){
@@ -325,7 +367,7 @@ async function addFiles(files){for(const f of files)if(f.type.startsWith('image/
 let streaming=null,streamKind=null,agentHandler=null;
 const setBusy=b=>{$('send').innerHTML=b?ICON.stop:ICON.send;$('send').classList.toggle('stop',b);$('send').classList.toggle('primary',!b);$('send').title=b?'Stop':'Send';};
 const grow=()=>{const t=$('in');t.style.height='auto';t.style.height=Math.min(t.scrollHeight,200)+'px';};
-function finish(){streaming=null;streamKind=null;setBusy(false);save();renderSide();}
+function finish(){document.querySelectorAll('#msgs details.think').forEach(d=>d.open=false);streaming=null;streamKind=null;setBusy(false);save();renderSide();}
 async function send(){
   if(streaming){(streamKind==='agent'?api.agentStop:api.stop)(streaming);return;}
   const text=$('in').value.trim();if(!text&&!pending.length)return;
@@ -339,7 +381,8 @@ async function send(){
   const id=uid();streaming=id;setBusy(true);S.prov=p.id;
   const el=$('msgs').lastChild.querySelector('.body').lastChild;
   handler=m=>{if(m.id!==id)return;
-    if(m.t==='delta'){a.content+=m.v;renderBody(el,a.content,'assistant');$('msgs').scrollTop=1e9;}
+    if(m.t==='think'){a.thinking=(a.thinking||'')+m.v;setThink(el,a.thinking,true);$('msgs').scrollTop=1e9;}
+    else if(m.t==='delta'){a.content+=m.v;renderBody(el,a.content,'assistant');$('msgs').scrollTop=1e9;}
     else{if(m.t==='error'){a.content+='\n\n[Error] '+m.v;renderBody(el,a.content,'assistant');}
       else if(!a.content)renderBody(el,'(empty response)','assistant');
       finish();}};
@@ -353,7 +396,9 @@ const agentLabel=(name,args)=>{if(typeof args==='string'){try{args=JSON.parse(ar
 const permValue=c=>c.mode==='readonly'?'readonly':c.autoApprove?'auto':'ask';
 function applyAgentCfg(c){
   $('awsn').textContent=c.root?c.root.split(/[\\/]/).filter(Boolean).pop()||c.root:'Choose workspace…';
-  $('aws').title=c.root||'Choose workspace folder';$('aperm').value=permValue(c);}
+  $('aws').title=c.root||'Choose workspace folder';$('aperm').value=permValue(c);
+  $('adesk').style.display=c.desktopAvailable?'':'none';$('adesk').value=c.desktop||'off';
+  $('adesk').disabled=c.mode==='readonly';}
 function syncAgent(){
   const on=!!(S.agent&&api.agentRun);
   $('agentb').classList.toggle('on',on);$('agentbar').style.display=on?'flex':'none';
@@ -363,7 +408,7 @@ function hideConfirm(){$('cdlg').style.display='none';confirmId=null;}
 function showConfirm(m){
   const r=m.req||{};confirmId=m.reqId;
   $('cdlg').classList.toggle('danger',!!r.danger);
-  $('ctitle').textContent=r.danger?'⚠ Dangerous command':'Approve '+(r.tool||'action');
+  $('ctitle').textContent=r.danger?'⚠ Dangerous command':r.tool==='desktop'?'Computer control':'Approve '+(r.tool||'action');
   $('csum').textContent=r.summary||'';$('cdet').textContent=r.detail||'';
   $('callow').textContent=r.danger?'Allow anyway':'Allow';$('callow').classList.toggle('primary',!r.danger);$('callow').classList.toggle('danger',!!r.danger);
   $('cdlg').style.display='flex';$('cdeny').focus();}
@@ -386,7 +431,8 @@ async function agentSend(text,p){
     a.content=md+(a.final?'\n\n'+a.final:'');renderBody(el,a.content||'',  'assistant');$('msgs').scrollTop=1e9;};
   const end=()=>{hideConfirm();agentHandler=null;if(!a.content)a.content=a.final='(no response)';draw();finish();};
   agentHandler=m=>{if(m.id!==id)return;
-    if(m.t==='note'){parts.push({note:m.text});draw();}
+    if(m.t==='thinking'){a.thinking=(a.thinking?a.thinking+'\n\n':'')+m.text;setThink(el,a.thinking,true);$('msgs').scrollTop=1e9;}
+    else if(m.t==='note'){parts.push({note:m.text});draw();}
     else if(m.t==='call'){parts.push({id:m.callId,label:agentLabel(m.name,m.args)});draw();}
     else if(m.t==='result'){const x=parts.find(q=>q.id===m.callId);if(x){x.ok=!!m.ok;x.error=m.error;}draw();}
     else if(m.t==='confirm')showConfirm(m);
@@ -403,6 +449,10 @@ $('aws').onclick=async()=>applyAgentCfg(await api.agentPick());
 $('aperm').onchange=async()=>{const v=$('aperm').value;
   applyAgentCfg(await api.agentSetCfg({mode:v==='readonly'?'readonly':'normal',autoApprove:v==='auto'}));
   if(v==='auto')toast('Auto-approve: edits and commands run without asking. Dangerous commands still ask.');};
+$('adesk').onchange=async()=>{const v=$('adesk').value;
+  applyAgentCfg(await api.agentSetCfg({desktop:v}));
+  if(v==='ask')toast('Computer control on: the agent can see your screen (sent to your AI provider) and asks before each click or keystroke.');
+  if(v==='auto')toast('Computer control is AUTOMATIC: the agent will click and type without asking. Press Stop to halt it.');};
 $('callow').onclick=()=>answer(true);$('cdeny').onclick=()=>answer(false);
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&confirmId)answer(false);});
 
@@ -426,6 +476,7 @@ const toggleOpts=v=>{$('optpanel').style.display=(v===undefined?!optOpen():v)?'f
 $('optb').onclick=e=>{e.stopPropagation();toggleOpts();};
 document.addEventListener('mousedown',e=>{if(optOpen()&&!e.target.closest('#optpanel,#optb'))toggleOpts(false);});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&optOpen())toggleOpts(false);});
+$('showthink').onchange=()=>{S.showThink=$('showthink').checked;save();renderMsgs();};
 $('eff').onchange=()=>{S.effort=$('eff').value;save();syncOpts();};
 $('sys').oninput=()=>{S.sys=$('sys').value;saveSoon();syncOpts();};
 
@@ -437,7 +488,7 @@ function setTab(t){
   curTab=t;
   document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
   document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('on',p.id==='pane-'+t));
-  if(t==='look')renderThemes();if(t==='data')showDir();
+  if(t==='look'){renderThemes();$('simple').checked=document.documentElement.classList.contains('simple');}if(t==='data')showDir();
 }
 function openSettings(t){
   if((t||curTab)==='prov'||!t)fillForm(S.providers.find(x=>x.id===S.prov)||S.providers[0]);
@@ -492,9 +543,9 @@ $('pm').onfocus=()=>showML('');
 $('pm').oninput=()=>showML($('pm').value);
 $('pm').onblur=()=>setTimeout(hideML,120);
 $('pfetch').onclick=async()=>{
-  const b=$('pfetch');b.disabled=true;b.lastChild.textContent='Loading…';
+  const b=$('pfetch'),ic=b.firstChild;b.disabled=true;ic.classList.add('spin');b.lastChild.textContent='Loading…';
   const r=await api.models({type:$('pt').value,baseUrl:$('pu').value,apiKey:$('pk').value});
-  b.disabled=false;b.lastChild.textContent='Fetch models';
+  b.disabled=false;ic.classList.remove('spin');b.lastChild.textContent='Fetch models';
   if(r.error)return toast('Could not fetch models: '+r.error);
   models=r.ids;showML('');toast(r.ids.length+' models loaded — scroll the list or type to search.');};
 
@@ -530,6 +581,13 @@ function customChanged(){
 }
 ['cbg','ctx','cac'].forEach(i=>$(i).oninput=customChanged);
 
+function setSimple(v){
+  document.documentElement.classList.toggle('simple',v);S.simple=v;
+  try{localStorage.setItem('lc-simple',v?'1':'0');}catch{}
+  applyTheme(S.theme);saveSoon();
+}
+$('simple').onchange=()=>setSimple($('simple').checked);
+
 /* ---------------- chat folder ---------------- */
 const showDir=async()=>{try{$('dirp').textContent=(await api.dir()).dir;}catch{}};
 const reload=async()=>{const d=await api.get();if(d)S=d;else S={providers:S.providers,chats:[],cur:null,prov:S.prov};renderAll();showDir();};
@@ -547,6 +605,7 @@ const touch=matchMedia('(pointer:coarse)').matches;
 $('in').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!touch){e.preventDefault();send();}};
 (async()=>{
   const d=await api.get();if(d)S=d;
+  if(typeof S.simple==='boolean'){document.documentElement.classList.toggle('simple',S.simple);try{localStorage.setItem('lc-simple',S.simple?'1':'0');}catch{}}
   if(S.theme){applyTheme(S.theme);try{localStorage.setItem('lc-theme',JSON.stringify(S.theme));}catch{}}
   if(typeof S.sideClosed==='boolean'&&!narrow()){document.documentElement.classList.toggle('collapsed',S.sideClosed);try{localStorage.setItem('lc-side',S.sideClosed?'1':'0');}catch{}}
   renderAll();syncAgent();if(api.agentRun)applyAgentCfg(await api.agentCfg());

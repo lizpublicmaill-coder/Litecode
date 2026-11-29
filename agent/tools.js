@@ -64,9 +64,10 @@ const SCHEMAS = {
     }, required: ['pattern'] },
   },
   bash: {
-    description: 'Run a shell command with the workspace root as the working directory. Requires user confirmation. Output is truncated.',
+    description: 'Run a shell command with the workspace root as the working directory. Requires user confirmation. Output is truncated. On Windows the default shell is PowerShell; set "shell" to use cmd or bash.',
     parameters: { type: 'object', properties: {
       command: S('The command to run.'),
+      shell: { type: 'string', enum: ['powershell', 'cmd', 'bash'], description: 'Which shell runs the command. Default: powershell on Windows, the system shell elsewhere.' },
       timeoutMs: I('Timeout in milliseconds (default 120000, max 600000).'),
     }, required: ['command'] },
   },
@@ -76,16 +77,19 @@ const SCHEMAS = {
   },
 };
 
+const desktopMod = require('./desktop');
+const ALL_SCHEMAS = { ...SCHEMAS, ...desktopMod.SCHEMAS };
 const READ_ONLY_TOOLS = ['list', 'read', 'glob', 'grep'];
 const ALL_TOOLS = ['list', 'read', 'write', 'edit', 'glob', 'grep', 'bash', 'webfetch'];
 
-function enabledTools({ mode, webfetch = true } = {}) {
+function enabledTools({ mode, webfetch = true, desktop = 'off', platform = process.platform } = {}) {
   if (mode === 'readonly') return READ_ONLY_TOOLS.slice();
-  return ALL_TOOLS.filter(t => t !== 'webfetch' || webfetch);
+  const base = ALL_TOOLS.filter(t => t !== 'webfetch' || webfetch);
+  return (desktop === 'ask' || desktop === 'auto') && platform === 'win32' ? base.concat(desktopMod.DESKTOP_TOOLS) : base;
 }
 
 function getToolDefs(opts) {
-  return enabledTools(opts).map(name => ({ name, description: SCHEMAS[name].description, parameters: SCHEMAS[name].parameters }));
+  return enabledTools(opts).map(name => ({ name, description: ALL_SCHEMAS[name].description, parameters: ALL_SCHEMAS[name].parameters }));
 }
 
 /** Minimal JSON-schema validation + light coercion. Unknown properties are dropped. */
@@ -104,6 +108,7 @@ function validateArgs(schema, args) {
       if (typeof v !== 'boolean') throw new ToolError(`"${k}" must be a boolean`);
     } else if (def.type === 'string') {
       if (typeof v !== 'string') throw new ToolError(`"${k}" must be a string`);
+      if (def.enum && !def.enum.includes(v)) throw new ToolError(`"${k}" must be one of: ${def.enum.join(', ')}`);
     }
     out[k] = v;
   }
@@ -256,7 +261,8 @@ function previewLines(text, maxLines = 30, maxChars = 3000) {
 function createDispatcher(opts = {}) {
   const rootReal = openWorkspace(opts.root);
   const readonly = opts.mode === 'readonly';
-  const enabled = new Set(enabledTools({ mode: opts.mode, webfetch: opts.webfetch }));
+  const desktopMode = opts.desktop === 'ask' || opts.desktop === 'auto' ? opts.desktop : 'off';
+  const enabled = new Set(enabledTools({ mode: opts.mode, webfetch: opts.webfetch, desktop: desktopMode, platform: opts.desktopPlatform }));
   const maxOutput = opts.maxOutput || 30000;
   const fetchImpl = opts.fetchImpl || (typeof fetch === 'function' ? fetch : null);
 
@@ -383,17 +389,17 @@ function createDispatcher(opts = {}) {
       return { ok: true, engine: 'js', matches, count: matches.length, truncated };
     },
 
-    async bash({ command, timeoutMs = 120000 }) {
+    async bash({ command, shell, timeoutMs = 120000 }) {
       if (!command.trim()) throw new ToolError('command is empty');
       timeoutMs = Math.max(1000, Math.min(timeoutMs, 600000));
       const danger = dangerReason(command, { protectedBranches: opts.protectedBranches });
       if (danger) {
         const ok = await ask({ tool: 'bash', danger: true, summary: `DANGEROUS COMMAND (${danger}). Approve only if you are sure.`, detail: command });
         if (!ok) throw new ToolError(`Blocked: ${danger}. The user did not approve this command.`);
-      } else if (!(await approve({ tool: 'bash', summary: 'Run shell command', detail: command }))) {
+      } else if (!(await approve({ tool: 'bash', summary: `Run ${(shell || defaultShell())} command`, detail: command }))) {
         throw new ToolError('The user denied this command.');
       }
-      return runShell(command, rootReal, timeoutMs, maxOutput);
+      return runShell(command, rootReal, timeoutMs, maxOutput, shell);
     },
 
     async webfetch({ url }) {
@@ -422,6 +428,11 @@ function createDispatcher(opts = {}) {
     },
   };
 
+  if (desktopMode !== 'off') {
+    const dk = desktopMod.createDesktopImpl({ mode: desktopMode, ask, run: opts.desktopRun, platform: opts.desktopPlatform, ToolError });
+    Object.assign(IMPL, dk.IMPL);
+  }
+
   function scrub(msg) {
     return String(msg).split(rootReal).join('<workspace>');
   }
@@ -436,27 +447,29 @@ function createDispatcher(opts = {}) {
       if (typeof args === 'string') { try { args = JSON.parse(args || '{}'); } catch { throw new ToolError('Arguments are not valid JSON'); } }
       if (!Object.prototype.hasOwnProperty.call(IMPL, name)) throw new ToolError(`Unknown tool "${name}"`);
       if (!enabled.has(name)) throw new ToolError(`Tool "${name}" is not available${readonly ? ' in read-only mode' : ''}`);
-      args = validateArgs(SCHEMAS[name].parameters, args);
+      args = validateArgs(ALL_SCHEMAS[name].parameters, args);
       result = await IMPL[name](args);
     } catch (e) {
       const msg = e instanceof ToolError ? e.message : (e && e.code ? `${e.code}: ${e.syscall || 'operation'} failed` : 'Tool failed: ' + (e && e.message));
       result = { ok: false, error: scrub(msg) };
     }
+    const image = result && result.image; if (image) { result = { ...result }; delete result.image; }
     result = redactDeep(result);
+    if (image) result.image = image; // base64 pixels: never redacted, never logged
     if (typeof result.error === 'string') result.error = scrub(result.error);
     if (opts.log) {
       try {
         opts.log({
           ts: new Date().toISOString(), id: call && call.id, tool: name, ms: Date.now() - t0,
           args: redactDeep(summarizeArgs(args)), ok: result.ok, error: result.error,
-          result: truncate(JSON.stringify(result), 2000),
+          result: truncate(JSON.stringify({ ...result, image: result.image ? '[image]' : undefined }), 2000),
         });
       } catch {}
     }
     return result;
   }
 
-  return { dispatch, tools: getToolDefs({ mode: opts.mode, webfetch: opts.webfetch }), root: rootReal };
+  return { dispatch, tools: getToolDefs({ mode: opts.mode, webfetch: opts.webfetch, desktop: desktopMode, platform: opts.desktopPlatform }), root: rootReal };
 }
 
 function summarizeArgs(args) {
@@ -495,13 +508,31 @@ function ripgrep(rootReal, pattern, relPath, include) {
 }
 
 /* ------------------------------ shell ------------------------------ */
-function runShell(command, cwd, timeoutMs, maxOutput) {
+const defaultShell = () => (process.platform === 'win32' ? 'powershell' : 'sh');
+
+/** Returns { file, args } for explicit shells, or null to use the platform default (child_process shell:true). */
+function shellSpec(shell, command, platform = process.platform) {
+  const s = shell || defaultShell();
+  if (s === 'powershell') {
+    const exe = platform === 'win32' ? 'powershell.exe' : 'pwsh';
+    // -EncodedCommand avoids every quoting problem; force UTF-8 output.
+    const script = '[Console]::OutputEncoding=[Text.Encoding]::UTF8;$ProgressPreference=\'SilentlyContinue\';' + command;
+    return { file: exe, args: ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')] };
+  }
+  if (s === 'cmd') return platform === 'win32' ? { file: process.env.ComSpec || 'cmd.exe', args: ['/d', '/s', '/c', command] } : null;
+  if (s === 'bash') return { file: 'bash', args: ['-c', command] };
+  return null;
+}
+
+function runShell(command, cwd, timeoutMs, maxOutput, shell) {
   return new Promise(resolve => {
     const isWin = process.platform === 'win32';
     let child, stdout = '', stderr = '', truncated = false, timedOut = false, settled = false;
     const finish = r => { if (!settled) { settled = true; clearTimeout(timer); resolve(r); } };
     const cap = (cur, d) => { if (cur.length >= maxOutput) { truncated = true; return cur; } const n = cur + d; if (n.length > maxOutput) { truncated = true; return n.slice(0, maxOutput); } return n; };
-    try { child = spawn(command, { shell: true, cwd, env: safeEnv(), stdio: ['ignore', 'pipe', 'pipe'], detached: !isWin, windowsHide: true }); }
+    const spec = shellSpec(shell, command);
+    const opts = { cwd, env: safeEnv(), stdio: ['ignore', 'pipe', 'pipe'], detached: !isWin, windowsHide: true };
+    try { child = spec ? spawn(spec.file, spec.args, opts) : spawn(command, { ...opts, shell: true }); }
     catch (e) { return resolve({ ok: false, error: 'Could not start command' }); }
     const kill = () => {
       try { if (isWin) spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true }); else process.kill(-child.pid, 'SIGKILL'); }
@@ -518,4 +549,4 @@ function runShell(command, cwd, timeoutMs, maxOutput) {
   });
 }
 
-module.exports = { createDispatcher, getToolDefs, enabledTools, validateArgs, globToRegExp, isPrivateIp, htmlToText, SCHEMAS };
+module.exports = { shellSpec, createDispatcher, getToolDefs, enabledTools, validateArgs, globToRegExp, isPrivateIp, htmlToText, SCHEMAS };

@@ -13,6 +13,17 @@ executes and redacts them inside the Electron **main process** (the renderer has
 | `loop.js` | `runAgent`: `messages=[system,user]` → `chat()` → run tool calls → append results → repeat until plain text (step limit 40). |
 | `ipc.js` | IPC: workspace picker, config, run/stop, approval round trip, JSONL log (`agent-log.jsonl` in the app data folder). |
 
+## Shells
+`bash` takes an optional `shell`: `powershell`, `cmd` or `bash`. On Windows the default is **PowerShell** (`powershell.exe`, run with `-NoProfile -NonInteractive` and an encoded command, so quoting never breaks); elsewhere it is the system shell. The same approval dialog and dangerous-command guard apply to every shell. The guard also flags PowerShell-specific cases: `Format-Volume`, `Clear-Disk`, `Restart-Computer`/`Stop-Computer`, `Set-ExecutionPolicy`, `irm … | iex`, recursive deletes of your home or Windows folders.
+
+## Computer control (Windows, off by default)
+Turn on **Computer: ask each time / automatic** in the Agent bar. `desktop.js` adds `windows`, `screenshot`, `mouse`, `type_text`, `press_keys`, `launch`, `focus_window`, `close_window`, `clipboard`, all run through PowerShell in the main process.
+- **Ask**: one prompt per task to let the agent see the screen; every click, keystroke, launch, close and clipboard write asks first.
+- **Automatic**: no prompts. This is separate from the file "Auto-approve" setting. Press **Stop** to halt immediately.
+- Screenshots are downscaled (max 1280px) and sent to your AI provider, so you need a **vision-capable model**. Only the 2 newest screenshots are kept in context. Mouse coordinates are pixels of the latest screenshot and are mapped back to real screen positions.
+- Not available in read-only mode, on non-Windows systems or on Android. 300 actions max per task. The Windows key is not supported.
+- Limits: it can operate any app you can, so it can sidestep the shell guard (e.g. by typing into a terminal). Use "ask each time" unless you are watching.
+
 ## Modes (Agent bar in the UI; saved in `config.json`)
 - **Read-only** – only `list read glob grep` are offered *and* enforced by the dispatcher.
 - **Ask before changes** (default) – every `write`, `edit`, `bash`, `webfetch` shows an approval dialog.

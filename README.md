@@ -36,8 +36,12 @@ The model never touches your files directly. It can only *ask* for a tool, and t
 | `edit` | Replace exact text in a file |
 | `glob` | Find files by pattern |
 | `grep` | Search file contents |
-| `bash` | Run a shell command in the workspace |
+| `bash` | Run a command in the workspace using PowerShell (default on Windows), cmd or bash |
 | `webfetch` | Fetch a public web page |
+
+**Computer control (Windows, optional, off by default)**
+
+The agent can also see your screen (screenshots go to your AI provider, so use a vision model), open and close apps and windows, move the mouse, click, type and press shortcuts. Choose **Computer: ask each time** (approve every action) or **automatic** in the Agent bar. Press Stop to halt it at any time.
 
 **Permission modes**
 

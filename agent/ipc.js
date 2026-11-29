@@ -12,7 +12,8 @@ module.exports = function registerAgentIpc({ ipcMain, dialog, app, readCfg, patc
 
   const view = () => {
     const a = readCfg().agent || {};
-    return { root: a.root || null, mode: a.mode === 'readonly' ? 'readonly' : 'normal', autoApprove: !!a.autoApprove };
+    return { root: a.root || null, mode: a.mode === 'readonly' ? 'readonly' : 'normal', autoApprove: !!a.autoApprove,
+      desktop: ['ask', 'auto'].includes(a.desktop) ? a.desktop : 'off', desktopAvailable: process.platform === 'win32' };
   };
 
   ipcMain.handle('agent:cfg:get', () => view());
@@ -20,6 +21,7 @@ module.exports = function registerAgentIpc({ ipcMain, dialog, app, readCfg, patc
     const a = { ...(readCfg().agent || {}) };
     if (c && (c.mode === 'readonly' || c.mode === 'normal')) a.mode = c.mode;
     if (c && typeof c.autoApprove === 'boolean') a.autoApprove = c.autoApprove;
+    if (c && ['off', 'ask', 'auto'].includes(c.desktop)) a.desktop = c.desktop;
     patchCfg({ agent: a });
     return view();
   });
@@ -53,10 +55,10 @@ module.exports = function registerAgentIpc({ ipcMain, dialog, app, readCfg, patc
     });
 
     try {
-      const d = createDispatcher({ root: cfg.root, mode: cfg.mode, autoApprove: cfg.autoApprove, confirm, log });
+      const d = createDispatcher({ root: cfg.root, mode: cfg.mode, autoApprove: cfg.autoApprove, desktop: cfg.desktop, confirm, log });
       const out = await runAgent({
         chat: makeChat(p, { effort }),
-        system: buildSystemPrompt({ workspaceName: path.basename(d.root), mode: cfg.mode }),
+        system: buildSystemPrompt({ workspaceName: path.basename(d.root), mode: cfg.mode, desktop: cfg.desktop }),
         task, history: (history || []).filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string'),
         dispatch: d.dispatch, tools: d.tools, signal: ac.signal, onEvent: send,
       });

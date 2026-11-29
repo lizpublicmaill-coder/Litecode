@@ -71,6 +71,13 @@ function dangerReason(command, { protectedBranches = DEFAULT_PROTECTED } = {}) {
   if (/\b(?:rd|rmdir|del|erase)\b[^\n;&|]*\s\/s\b[^\n;&|]*\s["']?[a-zA-Z]:[\\/]*\*?["']?(?=\s|$)/i.test(c)) return 'recursive delete of a Windows drive root';
   if (/\bRemove-Item\b[^\n;&|]*-Recurse[^\n;&|]*\s["']?[a-zA-Z]:[\\/]*\*?["']?(?=\s|$)/i.test(c)) return 'recursive delete of a Windows drive root';
   if (/\bformat(?:\.com)?\s+[a-zA-Z]:/i.test(c)) return 'format a Windows drive';
+  // PowerShell
+  if (/\b(?:Format-Volume|Clear-Disk|Remove-Partition|Initialize-Disk)\b/i.test(c)) return 'PowerShell disk/volume wipe';
+  if (/\b(?:Stop-Computer|Restart-Computer)\b|\bshutdown(?:\.exe)?\s+\/[srp]\b/i.test(c)) return 'shuts down or restarts the computer';
+  if (/\bSet-ExecutionPolicy\b/i.test(c)) return 'changes the PowerShell execution policy';
+  if (/\b(?:iex|Invoke-Expression)\b/i.test(c) && /\b(?:irm|iwr|curl|wget|Invoke-WebRequest|Invoke-RestMethod|DownloadString|Net\.WebClient)\b/i.test(c)) return 'downloads and executes remote code';
+  if (/\b(?:Remove-Item|rm|ri|del|erase|rd|rmdir)\b(?=[^\n;&|]*(?:-Recurse|\s-r\b))[^\n;&|]*(?:\$HOME|\$env:USERPROFILE|\$env:SystemRoot|\$env:windir|\s~(?:\s|$|[\\/])|[a-zA-Z]:[\\/]+(?:Users|Windows)\b)/i.test(c)) return 'recursive delete of a home or system folder';
+  if (/\breg(?:\.exe)?\s+delete\s+HK(?:LM|EY_LOCAL_MACHINE)/i.test(c)) return 'deletes machine registry keys';
 
   for (const seg of splitSegments(c)) {
     const toks = tokens(seg);
