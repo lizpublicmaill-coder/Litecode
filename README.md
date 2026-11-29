@@ -1,40 +1,75 @@
+<p align="center"><img src="assets/logo.png" alt="LiteCode" width="220"></p>
+
 # LiteCode
-Lightweight multi-provider AI chat desktop app. No agent, no tools — just your API keys.
 
-## Download (no setup)
-Go to the **Actions** tab → latest "Build Windows exe" run → download the `LiteCode-portable` artifact.
-Or push a tag (`git tag v1.0.0 && git push --tags`) and the .exe is attached to a **Release**.
+A lightweight AI chat app that works with **any provider you have a key for**, and can optionally act as a **local coding agent** that works inside a folder you choose. No account, no server, no telemetry: your keys and chats stay on your device.
 
-## Android app
-Go to **Actions** → latest "Build Android APK" run → download `LiteCode-android` (unzip it to get `LiteCode.apk`), copy it to your phone and install it (allow "install unknown apps" when asked). A tagged release also attaches `LiteCode.apk`.
-Same features as desktop. Chats and keys are stored on the phone. If a provider blocks direct requests, the app falls back to native HTTP (reply appears all at once instead of streaming). To reach Ollama/LM Studio on your PC, use your PC's LAN IP as the Base URL.
+## What it does
 
-## Build locally (Windows, Node.js 18+)
-    npm install
-    npm run build
-Output: dist/LiteCode-1.0.0-portable.exe
-
-Run without building: `npm start`
+- **Chat with any model.** Add as many providers as you like and switch between them from the top bar.
+- **Optional coding agent.** Turn on Agent mode and the model can explore and change the files in one folder you pick, always under your control.
+- **Stays out of your way.** A simple interface, a collapsible sidebar and themes you can change.
 
 ## Providers
-- OpenAI-compatible: OpenAI, OpenRouter, Groq, Together, DeepSeek, Mistral, Ollama, LM Studio...
-  Base URL example: https://api.openai.com/v1
-- Anthropic: Base URL https://api.anthropic.com
-- Google Gemini (native API): Base URL https://generativelanguage.googleapis.com — get a key at aistudio.google.com
-- The provider dialog has a **Preset** dropdown (Gemini, OpenAI, Anthropic, OpenRouter, Groq, DeepSeek, Mistral, xAI, Together, Fireworks, Perplexity, Cerebras, NVIDIA, Cohere, Moonshot, Zhipu, SiliconFlow, Ollama, LM Studio). Anything else that speaks the OpenAI format works via a custom URL.
 
-## Agent mode (desktop)
-Click **Agent** in the top bar, pick a workspace folder, and choose a permission level (Read-only / Ask before changes / Auto-approve).
-The model gets `list`, `read`, `write`, `edit`, `glob`, `grep`, `bash`, `webfetch` as *tool requests*; the app runs them inside your folder
-after your approval. See `agent/README.md` for the safety model and its limits. Run the tests with `npm test`.
+Works with OpenAI-compatible APIs, Anthropic and Google Gemini (native). Built-in presets cover Gemini, OpenAI, Anthropic, OpenRouter, Groq, DeepSeek, Mistral, xAI, Together, Fireworks, Perplexity, Cerebras, NVIDIA NIM, Cohere, Moonshot, Zhipu, SiliconFlow, plus local servers such as Ollama and LM Studio. Any other OpenAI-compatible endpoint can be added by hand.
 
-## Notes
-- **Thinking** selector (top bar): Default / Low / Medium / High / Max. Default sends nothing extra. Otherwise it maps to each provider's reasoning setting (OpenAI-style `reasoning_effort`, Anthropic thinking budget, Gemini thinking budget/level). Only use it with models that support reasoning, otherwise the provider may return an error.
-- Chats are saved in `%APPDATA%\LiteCode\data.json` by default. Use **📁 Chat folder** in the sidebar to pick another folder (e.g. a synced Dropbox/OneDrive folder); ↺ resets it.
-- Attach images with the 📎 button or by pasting. Images are resized to max 1568px and need a vision-capable model.
-- "Fetch models" in the provider dialog lists models from the provider's /models endpoint.
-- Markdown: headings, lists, bold/italic, inline code, code blocks (with Copy), links. Tables are not rendered.
-- API keys are stored locally in the app's data folder (data.json), never uploaded anywhere except to your chosen provider.
+"Fetch models" loads the list of models from your provider, and the model field is searchable.
 
-## Renamed from LiteChat
-On first launch LiteCode copies your chats and settings from the old `%APPDATA%\LiteChat` folder (the old folder is left untouched).
+## Chat
+
+- Streaming replies with Markdown and copyable code blocks
+- Image attachments (attach or paste) for models that support vision
+- **Thinking level**: Default, Low, Medium, High or Max, mapped to each provider's own reasoning setting
+- Optional system prompt
+- Chat history with automatic titles
+
+## Agent mode
+
+The model never touches your files directly. It can only *ask* for a tool, and the app runs it after checking the request.
+
+| Tool | Purpose |
+|---|---|
+| `list` | List a folder |
+| `read` | Read a file with line numbers |
+| `write` | Create or overwrite a file |
+| `edit` | Replace exact text in a file |
+| `glob` | Find files by pattern |
+| `grep` | Search file contents |
+| `bash` | Run a shell command in the workspace |
+| `webfetch` | Fetch a public web page |
+
+**Permission modes**
+
+- **Read-only**: only list, read, glob and grep are available.
+- **Ask before changes** (default): every write, edit, command and fetch shows an approval dialog.
+- **Auto-approve**: skips those prompts, but dangerous commands still ask every time.
+
+**Safety measures**
+
+- Everything is confined to the workspace folder. Absolute paths, `..` and symlinks that leave the folder are rejected, and writes into `.git` are refused.
+- Obviously destructive commands are flagged, such as `rm -rf /`, fork bombs, `dd` to a device, `mkfs`, `chmod -R 777 /` and force-pushing to protected branches.
+- Secrets in tool output (API keys, tokens, private keys, `.env` values) are redacted before the model sees them.
+- Shell commands run with a minimal environment, so your API keys are not exposed.
+- Every tool call and result is logged to a local file.
+
+**Limits to know about**
+
+- `bash` is not a sandbox. Once you approve a command, it runs with your own permissions.
+- Redaction and the dangerous-command check are pattern-based and best-effort.
+- Agent mode is desktop-only and is hidden on Android.
+
+## Appearance
+
+- Presets: LiteCode, Light, Paper, Midnight, Forest, Rose and AMOLED
+- **Custom theme**: pick background, text and accent colours and the rest is derived
+- Closeable sidebar (button, top-bar icon or `Ctrl+B`), remembered between launches
+- On phones the sidebar becomes a slide-in drawer
+
+## Your data
+
+Chats, providers and settings are saved in a folder on your device, and you can point that folder somewhere else (for example a synced folder). API keys are sent only to the provider you configured. Nothing else is uploaded.
+
+## Under the hood
+
+Built with Electron for desktop and Capacitor for Android. The agent layer lives in [`agent/`](agent/README.md) and has an automated test suite (`npm test`).
