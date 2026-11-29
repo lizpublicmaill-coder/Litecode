@@ -1,6 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('api', {
   agentCfg: () => ipcRenderer.invoke('agent:cfg:get'),
+  ext: (op, arg) => ipcRenderer.invoke('ext', { op, arg }),
   agentSetCfg: c => ipcRenderer.invoke('agent:cfg:set', c),
   agentPick: () => ipcRenderer.invoke('agent:pick'),
   agentRun: a => ipcRenderer.invoke('agent:run', a),

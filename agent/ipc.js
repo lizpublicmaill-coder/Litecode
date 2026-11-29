@@ -5,6 +5,8 @@ const path = require('path');
 const { createDispatcher } = require('./tools');
 const { makeChat } = require('./models');
 const { runAgent, buildSystemPrompt } = require('./loop');
+const X = require('./extensions');
+const { openServers } = require('./mcp');
 
 module.exports = function registerAgentIpc({ ipcMain, dialog, app, readCfg, patchCfg }) {
   const runs = new Map();     // run id -> AbortController
@@ -32,6 +34,64 @@ module.exports = function registerAgentIpc({ ipcMain, dialog, app, readCfg, patc
     return view();
   });
 
+  /* ---------------- connectors (MCP), skills, plugins ---------------- */
+  const skillsDir = () => path.join(app.getPath('userData'), 'skills');
+  const pluginsDir = () => path.join(app.getPath('userData'), 'plugins');
+  const extState = () => { const e = readCfg().ext || {}; return { mcp: Array.isArray(e.mcp) ? e.mcp : [], skillsOff: e.skillsOff || [], plugins: e.plugins || {} }; };
+  const patchExt = fn => { const s = extState(); fn(s); patchCfg({ ext: s }); return s; };
+  const strMap = o => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).filter(([k, v]) => k && typeof v === 'string').slice(0, 50));
+  const cleanServer = c => {
+    const name = String(c && c.name || '').trim().slice(0, 40);
+    if (!name) throw new Error('Give the connector a name.');
+    const http = c.type === 'http';
+    const s = { id: String(c.id || Math.random().toString(36).slice(2)), name, type: http ? 'http' : 'stdio', enabled: c.enabled !== false, ask: c.ask !== false };
+    if (http) { if (!/^https?:\/\//i.test(String(c.url || ''))) throw new Error('URL must start with http:// or https://'); s.url = String(c.url).trim(); s.headers = strMap(c.headers); }
+    else { if (!String(c.command || '').trim()) throw new Error('Enter the command to run.'); s.command = String(c.command).trim(); s.args = (Array.isArray(c.args) ? c.args : []).map(String).slice(0, 50); s.env = strMap(c.env); }
+    return s;
+  };
+  const viewExt = () => {
+    const st = extState(), plugins = X.listPlugins(pluginsDir());
+    const user = X.scanSkills(skillsDir(), 'user').map(s => ({ ...s, dir: undefined, enabled: !st.skillsOff.includes(s.id) }));
+    const fromPlugins = plugins.flatMap(p => p.skills.map(s => ({ ...s, dir: undefined, enabled: !st.skillsOff.includes(s.id) })));
+    return { mcp: st.mcp, skills: [...user, ...fromPlugins], plugins: plugins.map(p => ({
+      name: p.name, version: p.version, description: p.description, enabled: st.plugins[p.name]?.enabled !== false,
+      skills: p.skills.length, servers: p.servers.map(s => ({ name: s.name, what: s.type === 'http' ? s.url : [s.command, ...(s.args || [])].join(' '), allowed: st.plugins[p.name]?.servers?.[s.name] === true })) })) };
+  };
+  ipcMain.handle('ext', async (_, { op, arg } = {}) => {
+    try {
+      switch (op) {
+        case 'state': return viewExt();
+        case 'mcp:save': { const s = cleanServer(arg || {}); patchExt(st => { const i = st.mcp.findIndex(x => x.id === s.id); i < 0 ? st.mcp.push(s) : (st.mcp[i] = s); }); return { ...viewExt(), saved: s.id }; }
+        case 'mcp:delete': patchExt(st => { st.mcp = st.mcp.filter(x => x.id !== arg); }); return viewExt();
+        case 'mcp:test': {
+          const r = await openServers([cleanServer(arg || {})], { timeoutMs: 15000 });
+          r.close();
+          return r.errors.length ? { ok: false, error: r.errors[0].error } : { ok: true, tools: r.tools.map(t => t.tool) };
+        }
+        case 'skill:get': { if (!X.NAME_RE.test(String(arg))) throw new Error('Bad name'); const s = X.readSkill(path.join(skillsDir(), arg)); return { name: arg, description: s.description, body: s.body }; }
+        case 'skill:save': X.saveSkill(skillsDir(), arg || {}); return viewExt();
+        case 'skill:delete': X.deleteSkill(skillsDir(), arg); return viewExt();
+        case 'skill:toggle': patchExt(st => { const o = new Set(st.skillsOff); arg.enabled ? o.delete(arg.id) : o.add(arg.id); st.skillsOff = [...o]; }); return viewExt();
+        case 'skill:import': {
+          const r = await dialog.showOpenDialog({ title: 'Choose a skill folder (contains SKILL.md)', properties: ['openDirectory'] });
+          if (r.canceled || !r.filePaths[0]) return viewExt();
+          X.importSkillFolder(skillsDir(), r.filePaths[0]); return viewExt();
+        }
+        case 'plugin:install': {
+          const r = await dialog.showOpenDialog({ title: 'Choose a plugin folder', properties: ['openDirectory'] });
+          if (r.canceled || !r.filePaths[0]) return viewExt();
+          const name = X.installPlugin(pluginsDir(), r.filePaths[0]);
+          patchExt(st => { st.plugins[name] = { enabled: true, servers: {} }; });   // its MCP servers stay OFF until you allow each one
+          return viewExt();
+        }
+        case 'plugin:remove': X.removePlugin(pluginsDir(), arg); patchExt(st => { delete st.plugins[arg]; }); return viewExt();
+        case 'plugin:toggle': patchExt(st => { st.plugins[arg.name] = { ...(st.plugins[arg.name] || { servers: {} }), enabled: !!arg.enabled }; }); return viewExt();
+        case 'plugin:server': patchExt(st => { const p = st.plugins[arg.name] = st.plugins[arg.name] || { enabled: true, servers: {} }; p.servers = { ...(p.servers || {}), [arg.server]: !!arg.allow }; }); return viewExt();
+        default: return { error: 'Unknown operation' };
+      }
+    } catch (err) { return { error: String(err.message || err).slice(0, 400) }; }
+  });
+
   ipcMain.on('agent:stop', (_, id) => runs.get(id)?.abort());
   ipcMain.on('agent:confirm', (_, { reqId, allow }) => pending.get(reqId)?.(allow === true));
 
@@ -54,11 +114,16 @@ module.exports = function registerAgentIpc({ ipcMain, dialog, app, readCfg, patc
       send({ t: 'confirm', reqId, req });
     });
 
+    let ext = { tools: [], skills: [], errors: [], mcpServers: [], close() {} };
     try {
-      const d = createDispatcher({ root: cfg.root, mode: cfg.mode, autoApprove: cfg.autoApprove, desktop: cfg.desktop, confirm, log });
+      try { ext = await X.buildExtensions({ skillsDir: skillsDir(), pluginsDir: pluginsDir(), state: extState(), mode: cfg.mode, fetchImpl: fetch }); }
+      catch (err) { send({ t: 'note', text: 'Extensions could not load: ' + err.message }); }
+      for (const er of ext.errors) send({ t: 'note', text: `Connector "${er.server}" is unavailable: ${er.error}` });
+      if (ac.signal.aborted) throw Object.assign(new Error('Aborted'), { name: 'AbortError' });
+      const d = createDispatcher({ root: cfg.root, mode: cfg.mode, autoApprove: cfg.autoApprove, desktop: cfg.desktop, confirm, log, extraTools: ext.tools });
       const out = await runAgent({
         chat: makeChat(p, { effort }),
-        system: buildSystemPrompt({ workspaceName: path.basename(d.root), mode: cfg.mode, desktop: cfg.desktop }),
+        system: buildSystemPrompt({ workspaceName: path.basename(d.root), mode: cfg.mode, desktop: cfg.desktop, skills: ext.skills, mcpServers: ext.mcpServers }),
         task, history: (history || []).filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string'),
         dispatch: d.dispatch, tools: d.tools, signal: ac.signal, onEvent: send,
       });
@@ -66,7 +131,7 @@ module.exports = function registerAgentIpc({ ipcMain, dialog, app, readCfg, patc
     } catch (err) {
       if (err.name === 'AbortError' || ac.signal.aborted) send({ t: 'done', text: '', stopped: true });
       else send({ t: 'error', error: err.message });
-    } finally { runs.delete(id); }
+    } finally { ext.close(); runs.delete(id); }
     return { ok: true };
   });
 };

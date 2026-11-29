@@ -77,6 +77,20 @@ function anthropicChat(p, base, fetchImpl, effort) {
   };
 }
 
+// Gemini accepts only a subset of JSON Schema; MCP servers send the full thing.
+const GEM_DROP = new Set(['$schema', '$id', '$ref', '$defs', 'definitions', 'additionalProperties', 'default', 'examples', 'patternProperties', 'const', 'title', 'allOf', 'oneOf', 'not', 'if', 'then', 'else']);
+function cleanSchema(s) {
+  if (Array.isArray(s)) return s.map(cleanSchema);
+  if (!s || typeof s !== 'object') return s;
+  const o = {};
+  for (const [k, v] of Object.entries(s)) {
+    if (GEM_DROP.has(k)) continue;
+    if (k === 'type' && Array.isArray(v)) { o.type = v.find(x => x !== 'null') || 'string'; continue; }
+    o[k] = k === 'properties' && v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([n, x]) => [n, cleanSchema(x)])) : cleanSchema(v);
+  }
+  return o;
+}
+
 function geminiChat(p, base, fetchImpl, effort) {
   let n = 0;
   return async (messages, tools, signal) => {
@@ -102,7 +116,7 @@ function geminiChat(p, base, fetchImpl, effort) {
       } else contents.push({ role: 'user', parts: [{ text: m.content }] });
     }
     const body = { contents, ...(system && { systemInstruction: { parts: [{ text: system }] } }) };
-    if (tools?.length) body.tools = [{ functionDeclarations: tools.map(t => ({ name: t.name, description: t.description, parameters: t.parameters })) }];
+    if (tools?.length) body.tools = [{ functionDeclarations: tools.map(t => ({ name: t.name, description: t.description, ...(Object.keys(t.parameters?.properties || {}).length ? { parameters: cleanSchema(t.parameters) } : {}) })) }];
     applyEffort(body, p, effort);
     const j = await post(fetchImpl, `${base}/v1beta/models/${encodeURIComponent(p.model)}:generateContent`, { 'x-goog-api-key': p.apiKey }, body, signal);
     const parts = j.candidates?.[0]?.content?.parts;
@@ -124,4 +138,4 @@ function makeChat(p, { effort = 'auto', fetchImpl = fetch } = {}) {
   return openaiChat(p, base, fetchImpl, effort);
 }
 
-module.exports = { makeChat };
+module.exports = { makeChat, cleanSchema };

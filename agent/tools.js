@@ -433,6 +433,21 @@ function createDispatcher(opts = {}) {
     Object.assign(IMPL, dk.IMPL);
   }
 
+  // Extra tools (MCP connectors, skills). MCP calls always ask unless that server was set to auto; global auto-approve does not cover them.
+  const extraMap = new Map();
+  for (const x of opts.extraTools || []) {
+    if (!x || !x.name || IMPL[x.name] || (readonly && !x.readOnly)) continue;
+    extraMap.set(x.name, x); enabled.add(x.name);
+    IMPL[x.name] = async args => {
+      if (!x.auto) {
+        const r = x.summary ? x.summary(args) : { summary: 'Call ' + x.name, detail: JSON.stringify(args).slice(0, 4000) };
+        if (!(await ask({ tool: 'mcp', ...r }))) throw new ToolError('The user denied this call.');
+      }
+      const out = await x.run(args);
+      return out && typeof out === 'object' ? out : { ok: true, result: out };
+    };
+  }
+
   function scrub(msg) {
     return String(msg).split(rootReal).join('<workspace>');
   }
@@ -447,7 +462,11 @@ function createDispatcher(opts = {}) {
       if (typeof args === 'string') { try { args = JSON.parse(args || '{}'); } catch { throw new ToolError('Arguments are not valid JSON'); } }
       if (!Object.prototype.hasOwnProperty.call(IMPL, name)) throw new ToolError(`Unknown tool "${name}"`);
       if (!enabled.has(name)) throw new ToolError(`Tool "${name}" is not available${readonly ? ' in read-only mode' : ''}`);
-      args = validateArgs(ALL_SCHEMAS[name].parameters, args);
+      if (extraMap.has(name)) {
+        if (args == null) args = {};
+        if (typeof args !== 'object' || Array.isArray(args)) throw new ToolError('Arguments must be a JSON object');
+        for (const k of extraMap.get(name).parameters.required || []) if (!(k in args)) throw new ToolError(`Missing required argument "${k}"`);
+      } else args = validateArgs(ALL_SCHEMAS[name].parameters, args);
       result = await IMPL[name](args);
     } catch (e) {
       const msg = e instanceof ToolError ? e.message : (e && e.code ? `${e.code}: ${e.syscall || 'operation'} failed` : 'Tool failed: ' + (e && e.message));
@@ -469,7 +488,7 @@ function createDispatcher(opts = {}) {
     return result;
   }
 
-  return { dispatch, tools: getToolDefs({ mode: opts.mode, webfetch: opts.webfetch, desktop: desktopMode, platform: opts.desktopPlatform }), root: rootReal };
+  return { dispatch, tools: [...getToolDefs({ mode: opts.mode, webfetch: opts.webfetch, desktop: desktopMode, platform: opts.desktopPlatform }), ...[...extraMap.values()].map(x => ({ name: x.name, description: x.description, parameters: x.parameters }))], root: rootReal };
 }
 
 function summarizeArgs(args) {

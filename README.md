@@ -39,6 +39,12 @@ The model never touches your files directly. It can only *ask* for a tool, and t
 | `bash` | Run a command in the workspace using PowerShell (default on Windows), cmd or bash |
 | `webfetch` | Fetch a public web page |
 
+**Connectors, skills and plugins (desktop)**
+
+- **Connectors**: add MCP servers (a local command or a remote URL) to give the agent more tools. Each call asks for approval, and you can test a connector from Settings.
+- **Skills**: reusable instructions the agent loads only when a task needs them. Write your own or import a folder with a `SKILL.md`.
+- **Plugins**: install a folder that bundles skills and connectors. Its connectors stay off until you allow each one.
+
 **Computer control (Windows, optional, off by default)**
 
 The agent can also see your screen (screenshots go to your AI provider, so use a vision model), open and close apps and windows, move the mouse, click, type and press shortcuts. Choose **Computer: ask each time** (approve every action) or **automatic** in the Agent bar. Press Stop to halt it at any time.

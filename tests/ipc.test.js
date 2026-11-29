@@ -115,3 +115,24 @@ test('agent:stop aborts a pending confirmation and denies it', async () => {
     assert.ok(el.sent.some(x => x.t === 'done' && x.stopped));
   } finally { m.server.close(); }
 });
+
+test('ext IPC: connectors validate and persist, test connects, skills CRUD + toggle', async () => {
+  const ud = fs.mkdtempSync(path.join(os.tmpdir(), 'lc-ud-')), cfg = {};
+  const { handlers } = fakeElectron(ud, cfg);
+  const ext = (op, arg) => handlers.ext({}, { op, arg });
+  assert.match((await ext('mcp:save', { name: '', command: 'x' })).error, /name/i);
+  assert.match((await ext('mcp:save', { name: 'w', type: 'http', url: 'ftp://x' })).error, /http/);
+  const saved = await ext('mcp:save', { name: 'Fake', type: 'stdio', command: process.execPath, args: [path.join(__dirname, 'fixtures', 'mcp-server.js')], env: { A: 'b', bad: 5 } });
+  assert.equal(saved.mcp.length, 1); assert.deepEqual(saved.mcp[0].env, { A: 'b' }); assert.equal(saved.mcp[0].ask, true);
+  assert.deepEqual(cfg.ext.mcp[0].name, 'Fake');
+  const t = await ext('mcp:test', saved.mcp[0]);
+  assert.equal(t.ok, true); assert.deepEqual(t.tools, ['echo', 'boom']);
+  assert.equal((await ext('mcp:test', { name: 'x', command: 'no-such-cmd-xyz' })).ok, false);
+  assert.equal((await ext('mcp:delete', saved.mcp[0].id)).mcp.length, 0);
+  let st = await ext('skill:save', { name: 'writer', description: 'Writes', body: 'Be brief' });
+  assert.equal(st.skills[0].id, 'writer'); assert.equal(st.skills[0].enabled, true);
+  assert.equal((await ext('skill:get', 'writer')).body, 'Be brief');
+  assert.ok((await ext('skill:get', '../x')).error);
+  st = await ext('skill:toggle', { id: 'writer', enabled: false }); assert.equal(st.skills[0].enabled, false);
+  st = await ext('skill:delete', 'writer'); assert.equal(st.skills.length, 0);
+});
