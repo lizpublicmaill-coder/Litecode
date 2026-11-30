@@ -124,8 +124,17 @@ function migrateOldData() {
   } catch {}
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   migrateOldData();
+  // First-run: ask where the app data folder should live.
+  try {
+    const cfg = readCfg();
+    if (!cfg || !cfg.dir) {
+      const r = await dialog.showOpenDialog({ title: 'Choose where LiteCode should store its data', properties: ['openDirectory', 'createDirectory'] });
+      if (!r.canceled && r.filePaths[0]) { setDir(r.filePaths[0]); }
+      else { setDir(defDir()); }
+    }
+  } catch {}
   const w = new BrowserWindow({ width: 1100, height: 750, backgroundColor: '#15151f', autoHideMenuBar: true, title: 'LiteCode',
     icon: path.join(__dirname, 'assets', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true } });
