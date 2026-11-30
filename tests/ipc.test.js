@@ -73,7 +73,7 @@ test('agent:run end to end: confirmation round trip, tool execution, log file, f
     const second = JSON.stringify(m.requests[1].messages);
     assert.ok(second.includes('is not allowed in paths'), 'model should be told ".." is rejected');
     assert.ok(!second.includes(base), 'host paths must not reach the model');
-    assert.equal(m.requests[0].tools.length, 8);
+    assert.equal(m.requests[0].tools.length, 9);  // 8 file/shell tools + ask_user
     assert.ok(m.requests[0].messages[0].content.includes('untrusted DATA'));
 
     // Every call was logged.
@@ -94,7 +94,7 @@ test('agent:run: read-only config exposes only 4 tools; denial and missing works
     const cfg = { agent: { root, mode: 'readonly' } };
     const el = fakeElectron(base, cfg);
     await el.handlers['agent:run']({ sender: el.sender }, { id: 'r2', p: { type: 'openai', baseUrl: m.url, model: 'f' }, task: 't' });
-    assert.deepEqual(m.requests[0].tools.map(t => t.function.name), ['list', 'read', 'glob', 'grep']);
+    assert.deepEqual(m.requests[0].tools.map(t => t.function.name), ['list', 'read', 'glob', 'grep', 'ask_user']);
     assert.equal(el.sent.find(x => x.t === 'result').ok, false);
     assert.equal(fs.existsSync(path.join(root, 'x.txt')), false);
 
@@ -135,4 +135,22 @@ test('ext IPC: connectors validate and persist, test connects, skills CRUD + tog
   assert.ok((await ext('skill:get', '../x')).error);
   st = await ext('skill:toggle', { id: 'writer', enabled: false }); assert.equal(st.skills[0].enabled, false);
   st = await ext('skill:delete', 'writer'); assert.equal(st.skills.length, 0);
+});
+
+test('ask_user: the choice card round-trips to the model; invalid options and no answer are errors', async () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'litecode-ipc-')), root = path.join(base, 'ws'); fs.mkdirSync(root);
+  const m = await fakeModelServer([
+    { role: 'assistant', content: null, tool_calls: [tc('q1', 'ask_user', { question: 'Which one?', options: ['super good code', 'great code', 'medium code'] }), tc('q2', 'ask_user', { question: 'x', options: ['only one'] })] },
+    { role: 'assistant', content: 'You picked great code.' },
+  ]);
+  try {
+    const el = fakeElectron(base, { agent: { root, mode: 'readonly' } });
+    const cards = [];
+    el.sender.onSend = msg => { if (msg.t === 'choose') { cards.push(msg); setImmediate(() => el.listeners['agent:choose']({}, { reqId: msg.reqId, choice: 'great code' })); } };
+    await el.handlers['agent:run']({ sender: el.sender }, { id: 'c1', p: { type: 'openai', baseUrl: m.url, model: 'f' }, task: 't' });
+    assert.equal(cards.length, 1); assert.deepEqual(cards[0].options, ['super good code', 'great code', 'medium code']);
+    const toolMsgs = m.requests[1].messages.filter(x => x.role === 'tool').map(x => JSON.parse(x.content));
+    assert.deepEqual(toolMsgs[0], { ok: true, choice: 'great code' });
+    assert.equal(toolMsgs[1].ok, false); assert.match(toolMsgs[1].error, /2-6/);
+  } finally { m.server.close(); }
 });

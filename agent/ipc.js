@@ -6,6 +6,7 @@ const { createDispatcher } = require('./tools');
 const { makeChat } = require('./models');
 const { runAgent, buildSystemPrompt } = require('./loop');
 const X = require('./extensions');
+const { ToolError } = require('./workspace');
 const { openServers } = require('./mcp');
 
 module.exports = function registerAgentIpc({ ipcMain, dialog, app, readCfg, patchCfg }) {
@@ -93,6 +94,7 @@ module.exports = function registerAgentIpc({ ipcMain, dialog, app, readCfg, patc
   });
 
   ipcMain.on('agent:stop', (_, id) => runs.get(id)?.abort());
+  ipcMain.on('agent:choose', (_, { reqId, choice }) => pending.get(reqId)?.(typeof choice === 'string' ? choice : null));
   ipcMain.on('agent:confirm', (_, { reqId, allow }) => pending.get(reqId)?.(allow === true));
 
   ipcMain.handle('agent:run', async (e, { id, p, task, history, effort }) => {
@@ -114,13 +116,36 @@ module.exports = function registerAgentIpc({ ipcMain, dialog, app, readCfg, patc
       send({ t: 'confirm', reqId, req });
     });
 
+    // ask_user: the model asks the user to pick one option (shown as a choice card in the chat).
+    const choose = ({ question, options }) => new Promise(resolve => {
+      const reqId = Math.random().toString(36).slice(2);
+      const done = v => { pending.delete(reqId); resolve(typeof v === 'string' ? v : null); };
+      pending.set(reqId, done);
+      ac.signal.addEventListener('abort', () => done(null), { once: true });
+      send({ t: 'choose', reqId, question, options });
+    });
+    const askTool = {
+      name: 'ask_user', readOnly: true, auto: true,
+      description: 'Ask the user to choose between options when a decision is theirs (a design choice, an ambiguous request). Provide 2-6 short, distinct options; the user can also type their own answer. Returns their choice.',
+      parameters: { type: 'object', properties: {
+        question: { type: 'string', description: 'The question to show.' },
+        options: { type: 'array', items: { type: 'string' }, description: '2-6 short choices.' } }, required: ['question', 'options'] },
+      run: async ({ question, options }) => {
+        if (typeof question !== 'string' || !question.trim()) throw new ToolError('question is required');
+        if (!Array.isArray(options) || options.length < 2 || options.length > 6 || options.some(o => typeof o !== 'string' || !o.trim() || o.length > 200)) throw new ToolError('options must be 2-6 non-empty strings (max 200 chars each)');
+        const c = await choose({ question: question.slice(0, 500), options });
+        if (c == null) throw new ToolError('The user did not answer.');
+        return { ok: true, choice: c.slice(0, 2000) };
+      },
+    };
+
     let ext = { tools: [], skills: [], errors: [], mcpServers: [], close() {} };
     try {
       try { ext = await X.buildExtensions({ skillsDir: skillsDir(), pluginsDir: pluginsDir(), state: extState(), mode: cfg.mode, fetchImpl: fetch }); }
       catch (err) { send({ t: 'note', text: 'Extensions could not load: ' + err.message }); }
       for (const er of ext.errors) send({ t: 'note', text: `Connector "${er.server}" is unavailable: ${er.error}` });
       if (ac.signal.aborted) throw Object.assign(new Error('Aborted'), { name: 'AbortError' });
-      const d = createDispatcher({ root: cfg.root, mode: cfg.mode, autoApprove: cfg.autoApprove, desktop: cfg.desktop, confirm, log, extraTools: ext.tools });
+      const d = createDispatcher({ root: cfg.root, mode: cfg.mode, autoApprove: cfg.autoApprove, desktop: cfg.desktop, confirm, log, extraTools: [askTool, ...ext.tools] });
       const out = await runAgent({
         chat: makeChat(p, { effort }),
         system: buildSystemPrompt({ workspaceName: path.basename(d.root), mode: cfg.mode, desktop: cfg.desktop, skills: ext.skills, mcpServers: ext.mcpServers }),

@@ -31,6 +31,9 @@ Settings → **Connectors / Skills / Plugins**. All of it is used by Agent mode 
 - **Plugins**: a folder with `plugin.json` (or `.claude-plugin/plugin.json`), `skills/*/SKILL.md` and/or `.mcp.json`. Install copies it (symlinks skipped) into the app data folder. Plugin skills are on by default; **plugin connectors stay off until you tick each one**, and the exact command is shown. `${CLAUDE_PLUGIN_ROOT}` is supported in `.mcp.json`.
 - Limits: tools only (no MCP resources/prompts/sampling, no OAuth login: pass tokens as headers or env), HTTP replies are read after the server finishes each response, a stdio connector runs a program as you, so only add ones you trust. Gemini gets a simplified copy of tool schemas.
 
+## Asking you to choose
+The agent has an `ask_user` tool (available in every mode, no approval needed). It shows a card in the chat with 2-6 options (click one or press 1-6), a box for your own answer, and Skip. Your choice goes back to the model and is noted in the transcript.
+
 ## Modes (Agent bar in the UI; saved in `config.json`)
 - **Read-only** – only `list read glob grep` are offered *and* enforced by the dispatcher.
 - **Ask before changes** (default) – every `write`, `edit`, `bash`, `webfetch` shows an approval dialog.

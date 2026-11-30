@@ -214,6 +214,17 @@ label.chk2 input{width:16px;height:16px;padding:0;accent-color:var(--a)}
 .panes>.pane{flex:1}
 .db{padding:28px max(24px,calc((100% - 760px)/2))}
 .df{padding:14px max(24px,calc((100% - 760px)/2))}
+#choosebox{max-width:800px;width:100%;margin:0 auto;padding:0 24px}
+#choosebox:empty{display:none}
+.choose{border:1px solid var(--line2);border-radius:16px;background:var(--card);padding:14px 14px 10px;margin-bottom:8px;animation:in .2s ease both}
+.choose .cq{font-weight:600;margin:0 4px 10px}
+.choose .opt{width:100%;justify-content:flex-start;text-align:left;white-space:normal;border-color:transparent;background:transparent;padding:9px 10px;border-radius:10px}
+.choose .opt:hover{background:var(--card2);border-color:var(--line)}
+.choose .dot{width:14px;height:14px;border-radius:50%;border:2px solid var(--m);flex:none}
+.choose .opt:hover .dot{border-color:var(--a);background:color-mix(in srgb,var(--a) 35%,transparent)}
+.choose .num{color:var(--m);font:12px "Cascadia Code",Consolas,monospace;margin-left:auto;padding-left:12px}
+.choose .oth{display:flex;gap:8px;margin:8px 0 2px}.choose .oth input{flex:1;min-width:0}
+.choose .sk{display:block;margin:4px 0 0 auto;padding:4px 8px;font-size:12px}
 @keyframes spin{to{transform:rotate(360deg)}}
 .spin{animation:spin .8s linear infinite}
 button:disabled{opacity:.7;cursor:progress}
@@ -239,6 +250,7 @@ html.simple .typing i{animation:none;opacity:.6}
 #toast{position:fixed;bottom:96px;left:50%;transform:translateX(-50%);background:var(--card2);border:1px solid var(--line2);padding:10px 16px;border-radius:12px;display:none;z-index:50;max-width:80vw;box-shadow:0 10px 40px #0006}
 
 @media(max-width:700px){
+  #choosebox{padding:0 12px}
   #side{position:fixed;z-index:15;top:0;bottom:0;left:0;transform:translateX(-100%);transition:transform .2s;width:280px}
   #side.open{transform:none;box-shadow:0 0 60px #000}
   #sideclose{display:none}
@@ -286,7 +298,7 @@ html.simple .typing i{animation:none;opacity:.6}
     <select id="aperm" title="What the agent may do"><option value="readonly">Read-only (list, read, search)</option><option value="ask">Ask before changes</option><option value="auto">Auto-approve changes</option></select>
     <select id="adesk" title="Let the agent see your screen and use the mouse/keyboard (Windows)" style="display:none"><option value="off">Computer: off</option><option value="ask">Computer: ask each time</option><option value="auto">Computer: automatic</option></select>
     <span class="ahint">The model can only request tools; this app runs them inside the workspace.</span></div>
-  <div id="msgs"></div><div id="pv"></div>
+  <div id="msgs"></div><div id="pv"></div><div id="choosebox"></div>
   <div id="bar"><div class="box">
     <button id="att" title="Attach image (or paste)"><svg viewBox="0 0 24 24"><path d="m21.4 11.6-9 9a6 6 0 0 1-8.5-8.5l9-9a4 4 0 0 1 5.7 5.7l-9.1 9a2 2 0 0 1-2.8-2.8l8.4-8.5"/></svg></button><button id="agentb" class="ghost" title="Agent mode: the model can request file/shell tools in a folder you choose"><svg viewBox="0 0 24 24"><path d="m4 17 6-6-6-6M12 19h8"/></svg><span class="lb">Agent</span></button><input id="file" type="file" accept="image/*" multiple hidden>
     <textarea id="in" rows="1" placeholder="Message LiteCode…"></textarea>
@@ -472,6 +484,27 @@ async function send(){
 }
 api.on(m=>handler&&handler(m));
 
+/* ---------------- choice card (ask_user) ---------------- */
+let chooseKey=null;
+function hideChoose(){$('choosebox').innerHTML='';chooseKey=null;}
+function showChoose(m,done){
+  const box=$('choosebox');box.innerHTML='';
+  const c=document.createElement('div');c.className='choose';
+  c.innerHTML='<div class="cq"></div><div class="os"></div><div class="oth"><input placeholder="Or type your own answer…"><button>Send</button></div><button class="ghost sk">Skip</button>';
+  c.querySelector('.cq').textContent=m.question;
+  let sent=false;
+  const pick=v=>{if(sent)return;sent=true;hideChoose();api.agentChoose({reqId:m.reqId,choice:v});if(v!=null)done(v);};
+  (m.options||[]).forEach((o,i)=>{const b=document.createElement('button');b.className='opt';b.innerHTML='<span class="dot"></span><span class="ot"></span><span class="num">'+(i+1)+'</span>';
+    b.querySelector('.ot').textContent=o;b.onclick=()=>pick(o);c.querySelector('.os').appendChild(b);});
+  const inp=c.querySelector('input'),go=()=>{if(inp.value.trim())pick(inp.value.trim());};
+  c.querySelector('.oth button').onclick=go;inp.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();go();}};
+  c.querySelector('.sk').onclick=()=>pick(null);
+  box.appendChild(c);chooseKey=e=>{if(e.target.closest('input,textarea'))return;const n=parseInt(e.key,10);if(n>=1&&n<=(m.options||[]).length){e.preventDefault();pick(m.options[n-1]);}};
+  if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
+  $('msgs').scrollTop=1e9;
+}
+document.addEventListener('keydown',e=>{if(chooseKey)chooseKey(e);});
+
 /* ---------------- agent mode ---------------- */
 const agentLabel=(name,args)=>{if(typeof args==='string'){try{args=JSON.parse(args)}catch{args={}}}args=args||{};
   const v=args.filePath||args.path||args.pattern||args.command||args.url||'.';return name+' '+String(v).replace(/`/g,"'").replace(/\s+/g,' ').slice(0,90);};
@@ -511,13 +544,14 @@ async function agentSend(text,p){
   const draw=()=>{
     let md='';for(const x of parts){if(x.note)md+='\n'+x.note+'\n\n';else md+='- '+(x.ok===undefined?'⏳':x.ok?'✓':'✗')+' `'+x.label+'`'+(x.error?' — '+x.error.replace(/`/g,"'"):'')+'\n';}
     a.content=md+(a.final?'\n\n'+a.final:'');renderBody(el,a.content||'',  'assistant');$('msgs').scrollTop=1e9;};
-  const end=()=>{hideConfirm();agentHandler=null;if(!a.content)a.content=a.final='(no response)';draw();finish();};
+  const end=()=>{hideConfirm();hideChoose();agentHandler=null;if(!a.content)a.content=a.final='(no response)';draw();finish();};
   agentHandler=m=>{if(m.id!==id)return;
     if(m.t==='thinking'){a.thinking=(a.thinking?a.thinking+'\n\n':'')+m.text;setThink(el,a.thinking,true);$('msgs').scrollTop=1e9;}
     else if(m.t==='note'){parts.push({note:m.text});draw();}
     else if(m.t==='call'){parts.push({id:m.callId,label:agentLabel(m.name,m.args)});draw();}
     else if(m.t==='result'){const x=parts.find(q=>q.id===m.callId);if(x){x.ok=!!m.ok;x.error=m.error;}draw();}
     else if(m.t==='confirm')showConfirm(m);
+    else if(m.t==='choose')showChoose(m,v=>{parts.push({note:'**'+m.question+'** — you chose: '+v});draw();});
     else if(m.t==='done'){a.final=m.text||(m.stopped?'*(stopped)*':'');end();}
     else if(m.t==='error'){a.final='[Error] '+m.error;end();}};
   draw();
