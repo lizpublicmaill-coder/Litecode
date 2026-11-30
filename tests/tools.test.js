@@ -370,3 +370,17 @@ test('bash tool: shell param is accepted and runs through the chosen shell', asy
   const bad = await call(d, 'bash', { command: 'echo x', shell: 'zsh' });
   assert.equal(bad.ok, false);
 });
+
+test('runAgent: a reply with only thinking and no answer/tool call is nudged once, then ends clearly if it still gives nothing', async () => {
+  let n = 0;
+  const flaky = async msgs => { n++; return n === 1 ? { text: '', thinking: 'hmm' } : { text: 'Here you go.' }; };
+  const r1 = await runAgent({ chat: flaky, system: 's', task: 't', dispatch: async () => ({ ok: true }), tools: [] });
+  assert.equal(r1.text, 'Here you go.');
+  assert.ok(r1.messages.some(m => m.role === 'user' && /stopped without/.test(m.content)));
+
+  n = 0;
+  const alwaysEmpty = async () => ({ text: '', thinking: 'still nothing' });
+  const r2 = await runAgent({ chat: alwaysEmpty, system: 's', task: 't', dispatch: async () => ({ ok: true }), tools: [] });
+  assert.equal(r2.text, ''); assert.equal(r2.empty, true);
+  assert.equal(r2.messages.filter(m => /stopped without/.test(m.content || '')).length, 1);  // only nudged once, not forever
+});

@@ -562,13 +562,13 @@ async function agentSend(text,p){
   c.messages.push({role:'user',content:text});
   if(c.title==='New chat')c.title=text.slice(0,30);
   const a={role:'assistant',content:'',final:''};c.messages.push(a);$('in').value='';grow();streaming='pending';renderAll();
-  const id=uid();streaming=id;streamKind='agent';setBusy(true);S.prov=p.id;
+  const id=uid();streaming=id;streamKind='agent';wasStopped=false;setBusy(true);S.prov=p.id;
   const el=$('msgs').lastChild.querySelector('.body').lastChild;
   const parts=[];
   const draw=()=>{
     let md='';for(const x of parts){if(x.note)md+='\n'+x.note+'\n\n';else md+='- '+(x.ok===undefined?'⏳':x.ok?'✓':'✗')+' `'+x.label+'`'+(x.error?' — '+x.error.replace(/`/g,"'"):'')+'\n';}
     a.content=md+(a.final?'\n\n'+a.final:'');renderBody(el,a.content||'',  'assistant');$('msgs').scrollTop=1e9;};
-  const end=()=>{hideConfirm();hideChoose();agentHandler=null;if(!a.content)a.content=a.final='(no response)';draw();finish();};
+  const end=()=>{hideConfirm();hideChoose();agentHandler=null;if(!a.content)a.content=a.final=wasStopped?'*Stopped.*':'*The model gave no reply and made no tool call.*';draw();finish();};
   agentHandler=m=>{if(m.id!==id)return;
     if(m.t==='thinking'){a.thinking=(a.thinking?a.thinking+'\n\n':'')+m.text;setThink(el,a.thinking,true);$('msgs').scrollTop=1e9;}
     else if(m.t==='note'){parts.push({note:m.text});draw();}

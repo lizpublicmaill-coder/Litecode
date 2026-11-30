@@ -11,6 +11,15 @@ const argsObj = c => {
   if (c.arguments && typeof c.arguments === 'object') return c.arguments;
   try { const v = JSON.parse(c.arguments || '{}'); return v && typeof v === 'object' ? v : {}; } catch { return {}; }
 };
+/** The provider answered (HTTP 200) but gave back nothing at all: no text, no tool call, no thinking. Say why, as far as we can tell, instead of pretending nothing happened. */
+function emptyError(provider, finishReason, refusal, toolCount) {
+  const bits = [`${provider} returned an empty response (no text, no tool call).`];
+  if (refusal) bits.push(`Refused: ${refusal}`);
+  else if (finishReason && !/^(stop|end_turn|STOP)$/i.test(String(finishReason))) bits.push(`finish reason: ${finishReason}.`);
+  if (toolCount) bits.push(`${toolCount} tools were offered to it — if this keeps happening, this model or endpoint may not support tool calling.`);
+  return new Error(bits.join(' '));
+}
+
 const argsStr = c => (typeof c.arguments === 'string' ? c.arguments || '{}' : JSON.stringify(c.arguments || {}));
 
 async function post(fetchImpl, url, headers, body, signal) {
@@ -33,13 +42,16 @@ function openaiChat(p, base, fetchImpl, effort) {
       else msgs.push({ role: m.role, content: m.content });
     }
     flush();
-    const body = { model: p.model, messages: msgs };
+    const body = { model: p.model, messages: msgs, max_tokens: p.maxTokens || 4096 };
     if (tools?.length) body.tools = tools.map(t => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } }));
     applyEffort(body, p, effort);
     const j = await post(fetchImpl, base + '/chat/completions', p.apiKey ? { Authorization: 'Bearer ' + p.apiKey } : {}, body, signal);
-    const msg = j.choices?.[0]?.message;
-    if (!msg) throw new Error('Provider returned no message');
-    return { text: msg.content || '', thinking: String(msg.reasoning_content || msg.reasoning || ''), tool_calls: (msg.tool_calls || []).map(tc => ({ id: tc.id, name: tc.function?.name, arguments: tc.function?.arguments || '{}' })) };
+    const choice = j.choices?.[0], msg = choice?.message;
+    if (!msg) throw new Error('Provider returned no message' + (j.error ? ': ' + (j.error.message || JSON.stringify(j.error)) : ''));
+    const text = msg.content || '', tool_calls = (msg.tool_calls || []).map(tc => ({ id: tc.id, name: tc.function?.name, arguments: tc.function?.arguments || '{}' }));
+    const thinking = String(msg.reasoning_content || msg.reasoning || '');
+    if (!text && !tool_calls.length && !thinking) throw emptyError('OpenAI-compatible', choice?.finish_reason, msg.refusal, body.tools?.length);
+    return { text, thinking, tool_calls };
   };
 }
 
@@ -68,12 +80,11 @@ function anthropicChat(p, base, fetchImpl, effort) {
     applyEffort(body, p, effort);
     const j = await post(fetchImpl, base + '/v1/messages', { 'x-api-key': p.apiKey, 'anthropic-version': '2023-06-01' }, body, signal);
     const blocks = j.content || [];
-    return {
-      text: blocks.filter(b => b.type === 'text').map(b => b.text).join(''),
-      thinking: blocks.filter(b => b.type === 'thinking' && b.thinking).map(b => b.thinking).join('\n\n'),
-      tool_calls: blocks.filter(b => b.type === 'tool_use').map(b => ({ id: b.id, name: b.name, arguments: b.input || {} })),
-      raw: blocks,
-    };
+    const text = blocks.filter(b => b.type === 'text').map(b => b.text).join('');
+    const tool_calls = blocks.filter(b => b.type === 'tool_use').map(b => ({ id: b.id, name: b.name, arguments: b.input || {} }));
+    const thinking = blocks.filter(b => b.type === 'thinking' && b.thinking).map(b => b.thinking).join('\n\n');
+    if (!text && !tool_calls.length && !thinking) throw emptyError('Anthropic', j.stop_reason, undefined, body.tools?.length);
+    return { text, thinking, tool_calls, raw: blocks };
   };
 }
 
@@ -119,14 +130,13 @@ function geminiChat(p, base, fetchImpl, effort) {
     if (tools?.length) body.tools = [{ functionDeclarations: tools.map(t => ({ name: t.name, description: t.description, ...(Object.keys(t.parameters?.properties || {}).length ? { parameters: cleanSchema(t.parameters) } : {}) })) }];
     applyEffort(body, p, effort);
     const j = await post(fetchImpl, `${base}/v1beta/models/${encodeURIComponent(p.model)}:generateContent`, { 'x-goog-api-key': p.apiKey }, body, signal);
-    const parts = j.candidates?.[0]?.content?.parts;
-    if (!parts) throw new Error('Gemini returned no content' + (j.promptFeedback?.blockReason ? ` (blocked: ${j.promptFeedback.blockReason})` : ''));
-    return {
-      text: parts.filter(x => x.text && !x.thought).map(x => x.text).join(''),
-      thinking: parts.filter(x => x.text && x.thought).map(x => x.text).join('\n\n'),
-      tool_calls: parts.filter(x => x.functionCall).map(x => ({ id: 'call_' + (++n), name: x.functionCall.name, arguments: x.functionCall.args || {} })),
-      raw: parts,
-    };
+    const cand = j.candidates?.[0], parts = cand?.content?.parts;
+    if (!parts) throw new Error('Gemini returned no content' + (j.promptFeedback?.blockReason ? ` (blocked: ${j.promptFeedback.blockReason})` : cand?.finishReason ? ` (finishReason: ${cand.finishReason})` : ''));
+    const text = parts.filter(x => x.text && !x.thought).map(x => x.text).join('');
+    const tool_calls = parts.filter(x => x.functionCall).map(x => ({ id: 'call_' + (++n), name: x.functionCall.name, arguments: x.functionCall.args || {} }));
+    const thinking = parts.filter(x => x.text && x.thought).map(x => x.text).join('\n\n');
+    if (!text && !tool_calls.length && !thinking) throw emptyError('Gemini', cand?.finishReason, undefined, body.tools?.length);
+    return { text, thinking, tool_calls, raw: parts };
   };
 }
 
@@ -138,4 +148,4 @@ function makeChat(p, { effort = 'auto', fetchImpl = fetch } = {}) {
   return openaiChat(p, base, fetchImpl, effort);
 }
 
-module.exports = { makeChat, cleanSchema };
+module.exports = { makeChat, cleanSchema, emptyError };

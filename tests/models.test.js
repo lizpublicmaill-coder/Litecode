@@ -83,3 +83,28 @@ test('HTTP errors surface as exceptions; missing base URL is rejected', async ()
   await assert.rejects(makeChat({ type: 'openai', baseUrl: 'https://x', model: 'm' }, { fetchImpl: bad })(history, tools), /HTTP 401/);
   assert.throws(() => makeChat({ type: 'openai', model: 'm' }), /Base URL/);
 });
+
+test('empty-but-successful replies are turned into a descriptive error instead of silently succeeding', async () => {
+  const fetchImpl = reply => async () => ({ ok: true, text: async () => JSON.stringify(reply) });
+  await assert.rejects(
+    makeChat({ type: 'openai', baseUrl: 'https://x', model: 'm' }, { fetchImpl: fetchImpl({ choices: [{ message: { content: '' }, finish_reason: 'content_filter' }] }) })([{ role: 'user', content: 'hi' }], [{ name: 'a' }]),
+    /empty response.*content_filter.*1 tools/s);
+  await assert.rejects(
+    makeChat({ type: 'anthropic', baseUrl: 'https://x', model: 'm' }, { fetchImpl: fetchImpl({ content: [], stop_reason: 'max_tokens' }) })([{ role: 'user', content: 'hi' }], []),
+    /Anthropic returned an empty response/);
+  await assert.rejects(
+    makeChat({ type: 'gemini', baseUrl: 'https://x', model: 'm' }, { fetchImpl: fetchImpl({ candidates: [{ content: { parts: [{ text: '' }] }, finishReason: 'SAFETY' }] }) })([{ role: 'user', content: 'hi' }], []),
+    /Gemini returned an empty response.*SAFETY/);
+  // A clean "stop" with genuinely nothing to say (rare but valid) is not treated as broken.
+  await assert.rejects(
+    makeChat({ type: 'openai', baseUrl: 'https://x', model: 'm' }, { fetchImpl: fetchImpl({ choices: [{ message: { content: '' }, finish_reason: 'stop' }] }) })([{ role: 'user', content: 'hi' }], []),
+    /empty response/);
+});
+
+test('openai-compatible adapter sends a default max_tokens so providers that need it do not truncate to nothing', async () => {
+  let sent; const fetchImpl = async (u, o) => { sent = JSON.parse(o.body); return { ok: true, text: async () => JSON.stringify({ choices: [{ message: { content: 'ok' } }] }) }; };
+  await makeChat({ type: 'openai', baseUrl: 'https://x', model: 'm' }, { fetchImpl })([{ role: 'user', content: 'hi' }], []);
+  assert.equal(sent.max_tokens, 4096);
+  await makeChat({ type: 'openai', baseUrl: 'https://x', model: 'm', maxTokens: 999 }, { fetchImpl })([{ role: 'user', content: 'hi' }], []);
+  assert.equal(sent.max_tokens, 999);
+});

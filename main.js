@@ -81,7 +81,7 @@ ipcMain.handle('chat:start', async (e, { id, p, messages: raw, system, effort })
   } else {
     url = base + '/chat/completions';
     if (p.apiKey) headers.Authorization = 'Bearer ' + p.apiKey;
-    body = { model: p.model, stream: true, messages: system ? [{ role: 'system', content: system }, ...messages] : messages };
+    body = { model: p.model, stream: true, max_tokens: p.maxTokens || 4096, messages: system ? [{ role: 'system', content: system }, ...messages] : messages };
   }
   applyEffort(body, p, effort);
   try {

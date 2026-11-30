@@ -39,12 +39,23 @@ function pruneImages(messages, keep) {
  * dispatch(call) -> { ok: true, ... } | { ok: false, error }
  */
 async function runAgent({ chat, system, task, history = [], dispatch, tools, maxSteps = 40, onEvent = () => {}, signal }) {
+  let nudged = false;
   const messages = [{ role: 'system', content: system }, ...history, { role: 'user', content: task }];
   const abortErr = () => Object.assign(new Error('Aborted'), { name: 'AbortError' });
   for (let step = 0; step < maxSteps; step++) {
     if (signal?.aborted) throw abortErr();
     const r = await chat(messages, tools, signal);
     if (r.thinking) onEvent({ t: 'thinking', text: r.thinking });
+    if (!r.text && (!r.tool_calls || !r.tool_calls.length)) {
+      // The model thought but gave no answer and called no tool. Nudge it once instead of ending on nothing.
+      if (!nudged) {
+        nudged = true;
+        messages.push({ role: 'assistant', content: r.thinking ? '(thought, but did not answer)' : '' });
+        messages.push({ role: 'user', content: 'You stopped without a reply or a tool call. Please give your answer now, or call a tool if you need one.' });
+        continue;
+      }
+      return { text: '', steps: step + 1, messages, limitReached: false, empty: true };
+    }
     if (r.tool_calls && r.tool_calls.length) {
       messages.push({ role: 'assistant', content: r.text || '', tool_calls: r.tool_calls, ...(r.raw ? { raw: r.raw } : {}) });
       if (r.text) onEvent({ t: 'note', text: r.text });

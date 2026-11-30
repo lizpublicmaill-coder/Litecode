@@ -159,7 +159,7 @@ module.exports = function registerAgentIpc({ ipcMain, dialog, app, readCfg, patc
         task, history: (history || []).filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string'),
         dispatch: d.dispatch, tools: d.tools, signal: ac.signal, onEvent: send,
       });
-      send({ t: 'done', text: out.text });
+      send({ t: 'done', text: out.text || (out.empty ? '*The model kept thinking without giving an answer or using a tool. Try again, or lower the Thinking level.*' : '') });
     } catch (err) {
       if (err.name === 'AbortError' || ac.signal.aborted) send({ t: 'done', text: '', stopped: true });
       else send({ t: 'error', error: err.message });
