@@ -5,6 +5,7 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
+    "cli": "node cli.js",
     "build": "electron-builder --win portable --publish never",
     "mobile:prep": "node scripts/prep-mobile.js",
     "test": "node --test"
