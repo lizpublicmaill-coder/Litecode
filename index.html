@@ -84,11 +84,22 @@ html.light .mark{background:#15151f;border-radius:8px;padding:6px 5px}
 /* main */
 #main{flex:1;display:flex;flex-direction:column;min-width:0;position:relative;background:radial-gradient(900px 400px at 70% -10%,color-mix(in srgb,var(--a) 7%,transparent),transparent),var(--bg)}
 #top{padding:10px 16px;display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--bg) 80%,transparent);backdrop-filter:blur(8px)}
-#prov{min-width:200px;max-width:340px;font-weight:600}
 .sp{flex:1}
 #optb{position:relative}#optb.set::after{content:"";position:absolute;top:5px;right:5px;width:7px;height:7px;border-radius:50%;background:var(--a)}
-#agentb{padding:7px 10px;border-radius:12px;font-size:13px}
-#agentb.on{color:var(--on-a);background:var(--grad);border-color:transparent}
+#modewrap{position:relative;flex:none;align-self:center}
+#modeb{padding:7px 10px;border-radius:12px;font-size:13px;max-width:230px}
+#modeb .lb{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#modeb .chv{width:12px;height:12px;opacity:.6}
+#modeb.on{color:var(--on-a);background:var(--grad);border-color:transparent}
+#modemenu{display:none;position:absolute;left:0;bottom:calc(100% + 14px);width:300px;max-width:80vw;background:var(--side);border:1px solid var(--line2);border-radius:14px;padding:6px;box-shadow:0 12px 40px #0007;z-index:12;flex-direction:column;gap:1px;max-height:60vh;overflow:auto}
+#modemenu.open{display:flex}
+#modemenu .gh{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--m);padding:8px 10px 4px}
+#modemenu button{justify-content:flex-start;text-align:left;border:0;background:transparent;border-radius:8px;padding:8px 10px;width:100%;white-space:normal}
+#modemenu button:hover{background:var(--card2)}
+#modemenu button small{display:block;color:var(--m);font-size:12px;font-weight:400}
+#modemenu button.on{color:var(--a)}
+#modemenu button.on::after{content:'✓';margin-left:auto;padding-left:8px}
+#modemenu hr{border:0;border-top:1px solid var(--line);margin:6px 4px}
 .box{position:relative}
 #effwrap{position:relative;flex:none;align-self:center}
 #effb{padding:7px 10px;border-radius:12px;font-size:13px}
@@ -107,6 +118,12 @@ html.light .mark{background:#15151f;border-radius:8px;padding:6px 5px}
 #agentbar{display:none;align-items:center;gap:10px;padding:8px 16px;border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--a) 6%,transparent);flex-wrap:wrap}
 #agentbar select{width:auto;padding:6px 30px 6px 10px}#agentbar .ahint{color:var(--m);font-size:12px}
 #aws{max-width:300px}#aws span{overflow:hidden;text-overflow:ellipsis}
+#welcome{position:fixed;inset:0;background:var(--bg);display:none;align-items:center;justify-content:center;z-index:60;padding:16px}
+#welcome .card{width:520px;max-width:100%;display:flex;flex-direction:column;gap:10px}
+#welcome .wt{font-size:22px;font-weight:700}
+#welcome p{margin:0;color:var(--m)}
+#wdir{font:13px "Cascadia Code",Consolas,monospace;word-break:break-all;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.wb{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
 #cdlg{position:fixed;inset:0;background:#05060acc;backdrop-filter:blur(4px);display:none;align-items:center;justify-content:center;z-index:40;padding:16px}
 #cdlg>.card{background:var(--side);border:1px solid var(--line2);border-radius:18px;width:560px;max-width:100%;max-height:92vh;display:flex;flex-direction:column;box-shadow:0 30px 80px #000a;animation:in .2s ease both}
 #cdlg.danger>.card{border-color:var(--danger);box-shadow:0 30px 80px #000a,0 0 0 3px #ff6b7a33}
@@ -254,10 +271,10 @@ html.simple .typing i{animation:none;opacity:.6}
   #side{position:fixed;z-index:15;top:0;bottom:0;left:0;transform:translateX(-100%);transition:transform .2s;width:280px}
   #side.open{transform:none;box-shadow:0 0 60px #000}
   #sideclose{display:none}
-  #agentb .lb,#efflbl{display:none}
-  #agentb,#effb{padding:8px}
+  #modeb .lb,#efflbl,#modeb .chv{display:none}
+  #modeb,#effb{padding:8px}
   body{height:100dvh}
-  #top{padding:10px 12px}#prov{min-width:0;flex:1}
+  #top{padding:10px 12px}
   #msgs>.m,#pv,#bar{padding-left:12px;padding-right:12px}
   #msgs>.m{gap:10px}
   .g2,#custom{grid-template-columns:1fr}
@@ -274,13 +291,17 @@ html.simple .typing i{animation:none;opacity:.6}
   <div class="brand"><img class="mark" src="assets/mark.png" alt=""><span>LiteCode</span>
     <button id="sideclose" class="ghost" title="Hide sidebar (Ctrl+B)" style="padding:6px"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></button></div>
   <button id="new"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>New chat</button>
-  <select id="prov"></select>
-   <div id="chats"></div>
+  <div id="chats"></div>
   <div class="foot">
     <button id="cfg" class="ghost"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg>Settings</button>
   </div>
 </div>
 <div id="toast"></div>
+<div id="welcome"><div class="card"><div class="wt">Welcome to LiteCode</div>
+  <p>Where should LiteCode keep your chats and settings?</p>
+  <div id="wdir"></div>
+  <p class="note">You can change this later in Settings → Data. A synced folder (OneDrive, Dropbox) works well.</p>
+  <div class="wb"><button id="wdef" class="primary">Use this folder</button><button id="wpick">Choose another folder…</button></div></div></div>
 <div id="cdlg"><div class="card"><div class="dh" id="ctitle">Approve action</div><div class="db"><div id="csum"></div><pre id="cdet"></pre></div>
 <div class="df"><button id="cdeny">Deny</button><button id="callow" class="primary" style="margin-left:auto">Allow</button></div></div></div>
 <div id="main">
@@ -301,7 +322,7 @@ html.simple .typing i{animation:none;opacity:.6}
     <span class="ahint">The model can only request tools; this app runs them inside the workspace.</span></div>
   <div id="msgs"></div><div id="pv"></div><div id="choosebox"></div>
   <div id="bar"><div class="box">
-    <button id="att" title="Attach image (or paste)"><svg viewBox="0 0 24 24"><path d="m21.4 11.6-9 9a6 6 0 0 1-8.5-8.5l9-9a4 4 0 0 1 5.7 5.7l-9.1 9a2 2 0 0 1-2.8-2.8l8.4-8.5"/></svg></button><button id="agentb" class="ghost" title="Agent mode: the model can request file/shell tools in a folder you choose"><svg viewBox="0 0 24 24"><path d="m4 17 6-6-6-6M12 19h8"/></svg><span class="lb">Agent</span></button><input id="file" type="file" accept="image/*" multiple hidden>
+    <button id="att" title="Attach image (or paste)"><svg viewBox="0 0 24 24"><path d="m21.4 11.6-9 9a6 6 0 0 1-8.5-8.5l9-9a4 4 0 0 1 5.7 5.7l-9.1 9a2 2 0 0 1-2.8-2.8l8.4-8.5"/></svg></button><div id="modewrap"><button id="modeb" class="ghost" title="Mode and provider"><svg viewBox="0 0 24 24"><path d="m4 17 6-6-6-6M12 19h8"/></svg><span class="lb" id="modelbl">Chat</span><svg class="chv" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg></button><div id="modemenu"></div></div><input id="file" type="file" accept="image/*" multiple hidden>
     <textarea id="in" rows="1" placeholder="Message LiteCode…"></textarea>
     <div id="effwrap"><button id="effb" class="ghost" title="Thinking level"><svg viewBox="0 0 24 24"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></svg><span id="efflbl">Auto</span></button>
       <div id="effmenu"><button data-v="auto">Auto</button><button data-v="low">Low</button><button data-v="medium">Medium</button><button data-v="high">High</button><button data-v="max">Max</button></div></div>
@@ -328,7 +349,7 @@ html.simple .typing i{animation:none;opacity:.6}
   <div class="pane" id="pane-cn">
     <div class="db">
       <p class="note" style="margin-top:0">Connectors (MCP servers) give Agent mode extra tools such as databases, GitHub or search. Every call asks for approval.</p>
-      <label>Start from</label><select id="cnpreset"><option value="">Custom…</option><option value="gh-remote">GitHub (remote, recommended)</option><option value="gh-docker">GitHub (local, needs Docker)</option></select>
+      <label>Start from</label><select id="cnpreset"><option value="">Custom…</option><option value="gh-remote">GitHub (remote, recommended)</option><option value="gh-npx">GitHub (local, needs Node.js)</option><option value="gh-docker">GitHub (local, needs Docker)</option></select>
       
       <div class="g2"><div><label>Saved connector</label><select id="cnlist"></select></div><div><label>Type</label><select id="cntype"><option value="stdio">Local command</option><option value="http">Remote URL</option></select></div></div>
       <label>Name</label><input id="cnname" placeholder="e.g. GitHub">
@@ -392,6 +413,8 @@ const $=id=>document.getElementById(id);
 const ICON={send:'<svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg>',stop:'<svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>',
   x:'<svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>'};
 let S={providers:[],chats:[],cur:null,prov:null},pending=[],handler=null,models=[];
+const curProv=()=>S.providers.find(x=>x.id===S.prov)||S.providers[0];
+let AG={mode:'normal',root:null};
 function toast(t){const d=$('toast');d.textContent=t;d.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>d.style.display='none',4000);}
 const save=()=>api.set(S);
 let saveT;const saveSoon=()=>{clearTimeout(saveT);saveT=setTimeout(save,300);};
@@ -447,8 +470,7 @@ function renderSide(){
     d.innerHTML='<span class="ti"></span><span class="x" title="Delete chat">'+ICON.x+'</span>';d.firstChild.textContent=c.title;
     d.onclick=e=>{if(e.target.closest('.x')){S.chats=S.chats.filter(x=>x!==c);S.cur=S.chats[0]?.id||null;}else S.cur=c.id;save();renderAll();};
     $('chats').appendChild(d);});
-  $('prov').innerHTML=S.providers.map(p=>`<option value="${p.id}">${esc(p.name)} — ${esc(p.model)}</option>`).join('')||'<option>No provider — open Settings</option>';
-  if(S.prov)$('prov').value=S.prov;
+  renderMode();
   syncOpts();
 }
 function renderPv(){$('pv').innerHTML='';pending.forEach((s,i)=>{const im=document.createElement('img');im.src=s;im.title='Click to remove';im.onclick=()=>{pending.splice(i,1);renderPv();};$('pv').appendChild(im);});}
@@ -466,7 +488,7 @@ function finish(){document.querySelectorAll('#msgs details.think').forEach(d=>d.
 async function send(){
   if(streaming){wasStopped=true;(streamKind==='agent'?api.agentStop:api.stop)(streaming);return;}
   const text=$('in').value.trim();if(!text&&!pending.length)return;
-  const p=S.providers.find(x=>x.id===$('prov').value);
+  const p=curProv();
   if(!p){toast('Add a provider first.');openSettings('prov');return;}
   if(S.agent&&api.agentRun)return agentSend(text,p);
   if(!chat())newChat();const c=chat();
@@ -481,7 +503,7 @@ async function send(){
     else{if(m.t==='error'){a.content+='\n\n[Error] '+m.v;renderBody(el,a.content,'assistant');}
       else if(!a.content){a.content=wasStopped?'*Stopped.*':a.thinking?'*No answer came back, only thinking. Try again, or lower the Thinking level.*':'*The model returned an empty response.*';renderBody(el,a.content,'assistant');}
       finish();}};
-  api.start({id,p,effort:S.effort||'auto',system:$('sys').value,messages:c.messages.slice(0,-1).filter(x=>x.content||(x.images&&x.images.length))}).catch(e=>handler({id,t:'error',v:e.message}));
+  api.start({id,p,effort:S.effort||'auto',system:($('sys').value?$('sys').value+'\n\n':'')+(api.agentRun?'[LiteCode] You are in Chat mode with no tools: you cannot run PowerShell or commands, read files or use the user\'s computer. If they want that, tell them to click the mode button at the bottom left of the message box and choose Agent, then pick a folder.':''),messages:c.messages.slice(0,-1).filter(x=>x.content||(x.images&&x.images.length))}).catch(e=>handler({id,t:'error',v:e.message}));
 }
 api.on(m=>handler&&handler(m));
 
@@ -511,14 +533,15 @@ const agentLabel=(name,args)=>{if(typeof args==='string'){try{args=JSON.parse(ar
   const v=args.filePath||args.path||args.pattern||args.command||args.url||'.';return name+' '+String(v).replace(/`/g,"'").replace(/\s+/g,' ').slice(0,90);};
 const permValue=c=>c.mode==='readonly'?'readonly':c.autoApprove?'auto':'ask';
 function applyAgentCfg(c){
+  AG={mode:c.mode==='readonly'?'readonly':'normal',root:c.root||null};
   $('awsn').textContent=c.root?c.root.split(/[\\/]/).filter(Boolean).pop()||c.root:'Choose workspace…';
   $('aws').title=c.root||'Choose workspace folder';$('aperm').value=permValue(c);
   $('adesk').style.display=c.desktopAvailable?'':'none';$('adesk').value=c.desktop||'off';
   $('adesk').disabled=c.mode==='readonly';}
 function syncAgent(){
   const on=!!(S.agent&&api.agentRun);
-  $('agentb').classList.toggle('on',on);$('agentbar').style.display=on?'flex':'none';
-  $('in').placeholder=on?'Describe a task for the agent…':'Message LiteCode…';}
+  $('agentbar').style.display=on?'flex':'none';
+  $('in').placeholder=on?(AG.mode==='readonly'?'Ask the agent to explore and plan…':'Describe a task for the agent…'):'Message LiteCode…';renderMode();}
 let confirmId=null;
 function hideConfirm(){$('cdlg').style.display='none';confirmId=null;}
 function showConfirm(m){
@@ -560,8 +583,38 @@ async function agentSend(text,p){
     .catch(e=>agentHandler&&agentHandler({id,t:'error',error:e.message}));
 }
 if(api.agentRun)api.onAgent(m=>agentHandler&&agentHandler(m));
-if(!api.agentRun)$('agentb').style.display='none';
-$('agentb').onclick=()=>{S.agent=!S.agent;save();syncAgent();};
+const curMode=()=>!(S.agent&&api.agentRun)?'chat':AG.mode==='readonly'?'plan':'build';
+function renderMode(){
+  const m=curMode(),p=curProv(),name={chat:'Chat',build:'Agent',plan:'Plan'}[m];
+  $('modelbl').textContent=name+' · '+(p?p.name:'no provider');$('modeb').classList.toggle('on',m!=='chat');
+  $('modeb').title='Mode and provider ('+name+(p?', '+p.name+' — '+p.model:'')+')';
+}
+async function setMode(m){
+  if(m==='chat'){S.agent=false;save();syncAgent();return;}
+  if(!api.agentRun)return;
+  S.agent=true;save();
+  let c=await api.agentSetCfg({mode:m==='plan'?'readonly':'normal'});applyAgentCfg(c);
+  if(!c.root){toast('Choose the folder the agent should work in.');c=await api.agentPick();applyAgentCfg(c);}
+  syncAgent();
+}
+function buildModeMenu(){
+  const M=$('modemenu'),cur=curMode();M.innerHTML='';
+  const add=(label,sub,on,fn)=>{const b=document.createElement('button');b.className=on?'on':'';b.innerHTML='<span><span class="t"></span><small></small></span>';b.querySelector('.t').textContent=label;b.querySelector('small').textContent=sub||'';if(!sub)b.querySelector('small').remove();b.onclick=()=>{M.classList.remove('open');fn();};M.appendChild(b);};
+  const head=t=>{const h=document.createElement('div');h.className='gh';h.textContent=t;M.appendChild(h);};
+  head('Mode');
+  add('Chat','Just talk. No tools, no access to your computer.',cur==='chat',()=>setMode('chat'));
+  if(api.agentRun){
+    add('Agent','Can read and change files and run PowerShell/commands in your folder. Asks before changes.',cur==='build',()=>setMode('build'));
+    add('Plan','Read-only agent: explores and proposes a plan, changes nothing.',cur==='plan',()=>setMode('plan'));
+  }
+  M.appendChild(document.createElement('hr'));
+  head('Provider');
+  S.providers.forEach(p=>add(p.name,p.model,p.id===(curProv()||{}).id,()=>{S.prov=p.id;save();renderMode();}));
+  add('Add or edit providers…','',false,()=>openSettings('prov'));
+}
+$('modeb').onclick=e=>{e.stopPropagation();const M=$('modemenu');if(!M.classList.contains('open'))buildModeMenu();M.classList.toggle('open');};
+document.addEventListener('mousedown',e=>{if(!e.target.closest('#modewrap'))$('modemenu').classList.remove('open');});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')$('modemenu').classList.remove('open');});
 $('aws').onclick=async()=>applyAgentCfg(await api.agentPick());
 $('aperm').onchange=async()=>{const v=$('aperm').value;
   applyAgentCfg(await api.agentSetCfg({mode:v==='readonly'?'readonly':'normal',autoApprove:v==='auto'}));
@@ -727,6 +780,7 @@ $('cnlist').onchange=()=>cnFill(EXT.mcp.find(x=>x.id===$('cnlist').value));
 $('cntype').onchange=()=>{$('cn-stdio').style.display=$('cntype').value==='http'?'none':'';$('cn-http').style.display=$('cntype').value==='http'?'':'none';};
 const CN_PRESETS={
   'gh-remote':{name:'GitHub',type:'http',url:'https://api.githubcopilot.com/mcp/',headers:{Authorization:'Bearer PASTE_YOUR_GITHUB_TOKEN'},ask:true,enabled:true,hint:'Create a personal access token at github.com/settings/tokens (fine-grained, only the repos you need) and replace PASTE_YOUR_GITHUB_TOKEN in the headers.'},
+  'gh-npx':{name:'GitHub',type:'stdio',command:'npx',args:['-y','@modelcontextprotocol/server-github'],env:{GITHUB_PERSONAL_ACCESS_TOKEN:'PASTE_YOUR_GITHUB_TOKEN'},ask:true,enabled:true,hint:'Needs Node.js installed (npx). Create a token at github.com/settings/tokens (classic token with the repo scope is the most reliable) and replace PASTE_YOUR_GITHUB_TOKEN.'},
   'gh-docker':{name:'GitHub',type:'stdio',command:'docker',args:['run','-i','--rm','-e','GITHUB_PERSONAL_ACCESS_TOKEN','ghcr.io/github/github-mcp-server'],env:{GITHUB_PERSONAL_ACCESS_TOKEN:'PASTE_YOUR_GITHUB_TOKEN'},ask:true,enabled:true,hint:'Needs Docker Desktop running. Create a personal access token at github.com/settings/tokens and replace PASTE_YOUR_GITHUB_TOKEN.'}};
 $('cnpreset').onchange=()=>{const p=CN_PRESETS[$('cnpreset').value];if(!p)return;cnFill(p);cnCur=null;$('cnlist').value='';$('cnres').textContent=p.hint;$('cnpreset').value='';};
 const cnPlaceholder=()=>{const c=cnRead();if(JSON.stringify([c.headers,c.env]).includes('PASTE_YOUR')){$('cnres').textContent='Replace PASTE_YOUR_GITHUB_TOKEN with your own token first.';return true;}return false;};
@@ -778,7 +832,6 @@ $('att').onclick=()=>$('file').click();
 $('file').onchange=e=>{addFiles(e.target.files);e.target.value='';};
 $('in').onpaste=e=>{const f=[...e.clipboardData.files];if(f.length){e.preventDefault();addFiles(f);}};
 $('in').oninput=grow;
-$('prov').onchange=()=>{S.prov=$('prov').value;save();};
 const touch=matchMedia('(pointer:coarse)').matches;
 $('in').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!touch){e.preventDefault();send();}};
 (async()=>{
@@ -786,6 +839,9 @@ $('in').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!touch){e.preventDefault(
   if(typeof S.simple==='boolean'){document.documentElement.classList.toggle('simple',S.simple);try{localStorage.setItem('lc-simple',S.simple?'1':'0');}catch{}}
   if(S.theme){applyTheme(S.theme);try{localStorage.setItem('lc-theme',JSON.stringify(S.theme));}catch{}}
   if(typeof S.sideClosed==='boolean'&&!narrow()){document.documentElement.classList.toggle('collapsed',S.sideClosed);try{localStorage.setItem('lc-side',S.sideClosed?'1':'0');}catch{}}
-  renderAll();syncAgent();if(api.agentRun)applyAgentCfg(await api.agentCfg());
+  renderAll();syncAgent();if(api.agentRun)applyAgentCfg(await api.agentCfg());syncAgent();
+  if(api.dirAsked){try{const a=await api.dirAsked();if(!a.asked){$('wdir').textContent=a.defaultDir;$('welcome').style.display='flex';
+    const finish=async()=>{await api.dirAck();$('welcome').style.display='none';showDir();};
+    $('wdef').onclick=finish;$('wpick').onclick=async()=>{const r=await api.pickDir();if(r&&r.dir){await reload();await finish();}};}}catch{}}
 })();
 </script></body></html>

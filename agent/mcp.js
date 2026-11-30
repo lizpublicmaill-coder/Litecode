@@ -79,17 +79,38 @@ class HttpClient extends Rpc {
     const headers = { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', ...(this.server.headers || {}) };
     if (this.sid) headers['Mcp-Session-Id'] = this.sid;
     if (this.version) headers['MCP-Protocol-Version'] = this.version;
-    const r = await this.fetch(this.server.url, { method: 'POST', headers, body: JSON.stringify(obj), signal: AbortSignal.timeout(this.timeoutMs) });
+    let r;
+    try { r = await this.fetch(this.server.url, { method: 'POST', headers, body: JSON.stringify(obj), signal: AbortSignal.timeout(this.timeoutMs) }); }
+    catch (e) {
+      if (e && (e.name === 'TimeoutError' || e.name === 'AbortError')) throw new Error('Timed out waiting for the server');
+      const why = e && e.cause ? (e.cause.code || e.cause.message) : e && e.message;
+      throw new Error('Could not reach ' + (() => { try { return new URL(this.server.url).host; } catch { return 'the server'; } })() + ' (' + String(why).slice(0, 120) + '). Check your internet connection, proxy or firewall.');
+    }
     const sid = r.headers.get('mcp-session-id'); if (sid) this.sid = sid;
     if (r.status === 202) return;
-    const text = await r.text();
-    if (!r.ok) throw new Error(`HTTP ${r.status}${r.status === 401 || r.status === 403 ? ' (check the headers / API key)' : ''}: ${text.slice(0, 200)}`);
-    if ((r.headers.get('content-type') || '').includes('text/event-stream')) {
-      for (const ev of text.split(/\r?\n\r?\n/)) {
-        const data = ev.split(/\r?\n/).filter(l => l.startsWith('data:')).map(l => l.slice(5).replace(/^ /, '')).join('\n');
-        if (data) { try { this._handle(JSON.parse(data)); } catch {} }
-      }
-    } else if (text.trim()) { try { this._handle(JSON.parse(text)); } catch { throw new Error('Server returned invalid JSON'); } }
+    if (!r.ok) {
+      const text = await r.text().catch(() => '');
+      const hint = r.status === 401 ? ' (the server rejected your token: check it is correct, not expired, and sent as "Authorization: Bearer <token>")'
+        : r.status === 403 ? ' (access denied: the token lacks permission, or the server blocks this client)' : r.status === 404 ? ' (wrong URL?)' : '';
+      throw new Error(`HTTP ${r.status}${hint}${text.trim() ? ': ' + text.trim().slice(0, 160) : ''}`);
+    }
+    if ((r.headers.get('content-type') || '').includes('text/event-stream') && r.body) {
+      // Read the stream as it arrives and stop as soon as our answer is in (servers may keep the stream open).
+      const reader = r.body.getReader(), dec = new TextDecoder(); let buf = '';
+      const feed = ev => { const data = ev.split(/\r?\n/).filter(l => l.startsWith('data:')).map(l => l.slice(5).replace(/^ /, '')).join('\n'); if (data) { try { this._handle(JSON.parse(data)); } catch {} } };
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (value) buf += dec.decode(value, { stream: true });
+          let m; while ((m = buf.match(/\r?\n\r?\n/))) { feed(buf.slice(0, m.index)); buf = buf.slice(m.index + m[0].length); }
+          if (done) { if (buf.trim()) feed(buf); break; }
+          if (obj.id !== undefined && !this.pending.has(obj.id)) break;
+        }
+      } finally { try { await reader.cancel(); } catch {} }
+    } else {
+      const text = await r.text();
+      if (text.trim()) { try { this._handle(JSON.parse(text)); } catch { throw new Error('Server returned something that is not MCP/JSON: ' + text.trim().slice(0, 100)); } }
+    }
   }
   close() { /* stateless from our side */ }
 }

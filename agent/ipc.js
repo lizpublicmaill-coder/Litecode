@@ -108,6 +108,13 @@ module.exports = function registerAgentIpc({ ipcMain, dialog, app, readCfg, patc
     try { if (fs.statSync(logFile).size > 5 * 1024 * 1024) fs.renameSync(logFile, logFile + '.old'); } catch {}
     const log = entry => fs.appendFile(logFile, JSON.stringify(entry) + '\n', () => {});
 
+    const readProjectNotes = root => {   // AGENTS.md at the workspace root (like opencode): conventions for this project
+      try {
+        const f = path.join(root, 'AGENTS.md');
+        if (fs.lstatSync(f).isSymbolicLink() || fs.statSync(f).size > 200000) return '';
+        return fs.readFileSync(f, 'utf8').slice(0, 8000).trim();
+      } catch { return ''; }
+    };
     const confirm = req => new Promise(resolve => {
       const reqId = Math.random().toString(36).slice(2);
       const done = v => { pending.delete(reqId); resolve(v); };
@@ -148,7 +155,7 @@ module.exports = function registerAgentIpc({ ipcMain, dialog, app, readCfg, patc
       const d = createDispatcher({ root: cfg.root, mode: cfg.mode, autoApprove: cfg.autoApprove, desktop: cfg.desktop, confirm, log, extraTools: [askTool, ...ext.tools] });
       const out = await runAgent({
         chat: makeChat(p, { effort }),
-        system: buildSystemPrompt({ workspaceName: path.basename(d.root), mode: cfg.mode, desktop: cfg.desktop, skills: ext.skills, mcpServers: ext.mcpServers }),
+        system: buildSystemPrompt({ workspaceName: path.basename(d.root), mode: cfg.mode, desktop: cfg.desktop, skills: ext.skills, mcpServers: ext.mcpServers, projectNotes: readProjectNotes(d.root) }),
         task, history: (history || []).filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string'),
         dispatch: d.dispatch, tools: d.tools, signal: ac.signal, onEvent: send,
       });

@@ -11,6 +11,8 @@ contextBridge.exposeInMainWorld('api', {
   onAgent: cb => ipcRenderer.on('agent:evt', (_, m) => cb(m)),
   dir: () => ipcRenderer.invoke('dir:get'),
   pickDir: () => ipcRenderer.invoke('dir:pick'),
+  dirAsked: () => ipcRenderer.invoke('dir:asked'),
+  dirAck: () => ipcRenderer.invoke('dir:ack'),
   resetDir: () => ipcRenderer.invoke('dir:reset'),
   get: () => ipcRenderer.invoke('store:get'),
   set: d => ipcRenderer.invoke('store:set', d),

@@ -24,6 +24,16 @@ Works with OpenAI-compatible APIs, Anthropic and Google Gemini (native). Built-i
 - Optional system prompt
 - Chat history with automatic titles
 
+## Modes
+
+One button at the bottom left of the message box switches the **mode** and the **provider**:
+
+- **Chat**: just talk, no tools.
+- **Agent**: works in a folder you choose: reads and edits files and runs PowerShell or other commands, asking before changes.
+- **Plan**: a read-only agent that explores and proposes a plan without changing anything.
+
+If the workspace folder contains an `AGENTS.md`, the agent reads it for project conventions such as how to build and test.
+
 ## Agent mode
 
 The model never touches your files directly. It can only *ask* for a tool, and the app runs it after checking the request.

@@ -20,6 +20,9 @@ ipcMain.handle('dir:pick', async () => {
   if (!fs.existsSync(target)) { try { fs.copyFileSync(file(), target); } catch {} }
   setDir(d); return { dir: d };
 });
+// First launch: the app asks where to keep its data. Existing installs that already have data are never asked.
+ipcMain.handle('dir:asked', () => ({ asked: !!readCfg().asked || fs.existsSync(file()), defaultDir: defDir() }));
+ipcMain.handle('dir:ack', () => { patchCfg({ asked: true }); return {}; });
 ipcMain.handle('dir:reset', () => { setDir(defDir()); return { dir: defDir() }; });
 
 ipcMain.handle('store:get', () => { try { return JSON.parse(fs.readFileSync(file(), 'utf8')); } catch { return null; } });
@@ -124,17 +127,8 @@ function migrateOldData() {
   } catch {}
 }
 
-app.whenReady().then(async () => {
+app.whenReady().then(() => {
   migrateOldData();
-  // First-run: ask where the app data folder should live.
-  try {
-    const cfg = readCfg();
-    if (!cfg || !cfg.dir) {
-      const r = await dialog.showOpenDialog({ title: 'Choose where LiteCode should store its data', properties: ['openDirectory', 'createDirectory'] });
-      if (!r.canceled && r.filePaths[0]) { setDir(r.filePaths[0]); }
-      else { setDir(defDir()); }
-    }
-  } catch {}
   const w = new BrowserWindow({ width: 1100, height: 750, backgroundColor: '#15151f', autoHideMenuBar: true, title: 'LiteCode',
     icon: path.join(__dirname, 'assets', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true } });

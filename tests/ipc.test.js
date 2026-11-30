@@ -154,3 +154,16 @@ test('ask_user: the choice card round-trips to the model; invalid options and no
     assert.equal(toolMsgs[1].ok, false); assert.match(toolMsgs[1].error, /2-6/);
   } finally { m.server.close(); }
 });
+
+test('agent:run: AGENTS.md in the workspace is added to the system prompt (capped)', async () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'litecode-ipc-')), root = path.join(base, 'ws'); fs.mkdirSync(root);
+  fs.writeFileSync(path.join(root, 'AGENTS.md'), 'Run tests with `npm test`.\n' + 'x'.repeat(20000));
+  const m = await fakeModelServer([{ role: 'assistant', content: 'ok' }]);
+  try {
+    const el = fakeElectron(base, { agent: { root, mode: 'normal' } });
+    await el.handlers['agent:run']({ sender: el.sender }, { id: 'n1', p: { type: 'openai', baseUrl: m.url, model: 'f' }, task: 't' });
+    const sys = m.requests[0].messages[0].content;
+    assert.match(sys, /Run tests with `npm test`/);
+    assert.ok(sys.length < 12000);
+  } finally { m.server.close(); }
+});

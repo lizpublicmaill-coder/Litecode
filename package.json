@@ -1,7 +1,7 @@
 {
   "name": "litecode",
   "version": "1.0.0",
-  "description": "LiteCode - lightweight multi-provider AI chat and local coding agent",
+  "description": "LiteCode",
   "main": "main.js",
   "scripts": {
     "start": "electron .",

@@ -126,3 +126,29 @@ test('helpers: Windows arg quoting and Gemini schema cleaning', () => {
   assert.throws(() => winArg('a"b')); assert.throws(() => winArg('%PATH%'));
   assert.deepEqual(cleanSchema({ $schema: 'x', type: 'object', additionalProperties: false, properties: { a: { type: ['string', 'null'], default: 1 } } }), { type: 'object', properties: { a: { type: 'string' } } });
 });
+
+test('MCP HTTP: an SSE stream that never closes still works; 401 gives a useful hint', async () => {
+  const open = [];
+  const srv = http.createServer((req, res) => {
+    let b = ''; req.on('data', d => { b += d; });
+    req.on('end', () => {
+      if (req.url === '/denied') { res.statusCode = 401; return res.end('bad credentials'); }
+      const m = JSON.parse(b);
+      if (m.method === 'notifications/initialized') { res.statusCode = 202; return res.end(); }
+      const result = m.method === 'initialize' ? { protocolVersion: '2025-03-26' } : { tools: [{ name: 'ping', inputSchema: { type: 'object' } }] };
+      res.setHeader('Content-Type', 'text/event-stream');
+      res.write(`data: ${JSON.stringify({ jsonrpc: '2.0', id: m.id, result })}\n\n`);   // note: no res.end()
+      open.push(res);
+    });
+  });
+  await new Promise(r => srv.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  try {
+    const ok = await openServers([{ name: 'h', type: 'http', url: base + '/mcp' }], { timeoutMs: 4000 });
+    assert.deepEqual(ok.errors, []); assert.equal(ok.tools.length, 1);
+    const bad = await openServers([{ name: 'h', type: 'http', url: base + '/denied' }], { timeoutMs: 4000 });
+    assert.match(bad.errors[0].error, /HTTP 401.*token/);
+    const down = await openServers([{ name: 'h', type: 'http', url: 'http://127.0.0.1:1/x' }], { timeoutMs: 2000 });
+    assert.match(down.errors[0].error, /Could not reach/);
+  } finally { open.forEach(r => r.end()); srv.close(); }
+});
