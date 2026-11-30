@@ -66,8 +66,8 @@ svg{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:
 #side>*{min-width:236px}
 .brand{display:flex;align-items:center;gap:10px;padding:2px 2px 4px;font-weight:700;font-size:16px;letter-spacing:.2px}
 .brand span{flex:1}
-.mark{width:32px;height:32px;object-fit:contain;flex:none}
-html.light .mark{background:#15151f;border-radius:9px;padding:4px}
+.mark{width:34px;height:auto;flex:none}
+html.light .mark{background:#15151f;border-radius:8px;padding:6px 5px}
 #new{width:100%;justify-content:flex-start;padding:8px 12px;background:transparent;font-weight:500;color:var(--t)}
 #new:hover{background:var(--card)}
 #new svg{color:var(--m)}
@@ -87,7 +87,18 @@ html.light .mark{background:#15151f;border-radius:9px;padding:4px}
 #prov{min-width:200px;max-width:340px;font-weight:600}
 .sp{flex:1}
 #optb{position:relative}#optb.set::after{content:"";position:absolute;top:5px;right:5px;width:7px;height:7px;border-radius:50%;background:var(--a)}
+#agentb{padding:7px 10px;border-radius:12px;font-size:13px}
 #agentb.on{color:var(--on-a);background:var(--grad);border-color:transparent}
+.box{position:relative}
+#effwrap{position:relative;flex:none;align-self:center}
+#effb{padding:7px 10px;border-radius:12px;font-size:13px}
+#effb.set{color:var(--t)}
+#effmenu{display:none;position:absolute;right:0;bottom:calc(100% + 14px);min-width:140px;background:var(--side);border:1px solid var(--line2);border-radius:12px;padding:5px;box-shadow:0 12px 40px #0007;z-index:12;flex-direction:column;gap:1px}
+#effmenu.open{display:flex}
+#effmenu button{justify-content:flex-start;border:0;background:transparent;border-radius:8px;padding:8px 12px;width:100%}
+#effmenu button:hover{background:var(--card2)}
+#effmenu button.on{color:var(--a);font-weight:600}
+#effmenu button.on::after{content:'✓';margin-left:auto}
 #optpanel{display:none;position:absolute;right:16px;top:56px;width:340px;max-width:calc(100% - 32px);z-index:12;background:var(--side);border:1px solid var(--line2);border-radius:14px;padding:14px;flex-direction:column;gap:6px;box-shadow:0 20px 60px #0008;animation:in .15s ease both}
 #optpanel label{font-size:12px;color:var(--m);font-weight:600;margin-top:4px}
 #optpanel label.chk{display:flex;align-items:center;gap:8px;color:var(--t);font-size:13px;cursor:pointer;margin-top:10px}
@@ -104,9 +115,9 @@ html.light .mark{background:#15151f;border-radius:9px;padding:4px}
 #cdlg .db{padding:16px 20px;overflow:auto;display:flex;flex-direction:column;gap:6px}
 #cdlg .df{padding:14px 20px;border-top:1px solid var(--line2);background:var(--side);display:flex;gap:8px}
 #msgs{flex:1;overflow:auto;padding:28px 0 12px;scroll-behavior:smooth}
-#msgs>.m{max-width:800px;margin:0 auto 22px;padding:0 24px;display:flex;gap:14px;animation:in .25s ease both}
+#msgs>.m{max-width:800px;margin:0 auto 22px;padding:0 24px;display:flex;gap:12px;animation:in .25s ease both}
 @keyframes in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
-.av{width:30px;height:30px;border-radius:10px;flex:none;display:grid;place-items:center;font:700 18px/1 "Cascadia Code",Consolas,monospace;margin-top:2px;background:var(--card2);border:1px solid var(--line)}
+.av{width:16px;flex:none;text-align:center;font:700 15px/1.65 "Cascadia Code",Consolas,monospace;margin-top:0;background:none;border:0}
 .m.assistant .av{color:var(--cursor)}
 .m.user .av{color:var(--a2)}
 details.think{margin:0 0 10px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--m);font-size:13px}
@@ -163,14 +174,15 @@ pre:hover button{opacity:1}
 .df{padding:14px 20px;border-top:1px solid var(--line);display:flex;gap:8px}
 #dlg label{font-size:12px;color:var(--m);margin-top:8px;font-weight:600}
 #dlg .db>*{flex:none}
-#pane-prov .db>*{max-width:600px;width:100%}
+#pane-prov .db>*{width:100%}
 .g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.g2 label{margin-top:8px}
 .g2>div{display:flex;flex-direction:column;gap:6px}
-.mrow{display:flex;gap:8px}.mrow input{flex:1}.mrow button{width:auto}
+.mrow{display:flex;gap:8px}.mrow input{flex:1;min-width:0}.mrow button{width:auto;flex:none}
 #mlist{display:none;max-height:190px;overflow:auto;border:1px solid var(--line);border-radius:12px;background:var(--card);padding:4px}
 #mlist div{padding:7px 10px;border-radius:8px;cursor:pointer;font:13px "Cascadia Code",Consolas,monospace;color:var(--t)}
 #mlist div:hover{background:var(--card2)}
 #mlist small{display:block;padding:6px 10px;color:var(--m)}
+#cn-stdio,#cn-http{display:flex;flex-direction:column;gap:6px}
 label.chk2{display:flex;align-items:center;gap:8px;color:var(--t)!important;font-size:13px!important;cursor:pointer;font-weight:400!important}
 label.chk2 input{width:16px;height:16px;padding:0;accent-color:var(--a)}
 .rowi{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card);margin-bottom:6px;font-size:13px}
@@ -191,10 +203,21 @@ label.chk2 input{width:16px;height:16px;padding:0;accent-color:var(--a)}
 #custom input[type=color]{width:100%;height:40px;padding:3px;cursor:pointer}
 #dirp{font:13px "Cascadia Code",Consolas,monospace;word-break:break-all;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
 .note{color:color-mix(in srgb,var(--t) 72%,var(--bg));font-size:13.5px;line-height:1.5;margin:6px 0 0}
+#dlg{padding:0;background:var(--bg)}
+#dlg>.card{width:100vw;height:100vh;height:100dvh;max-width:none;border-radius:0;border:0;background:var(--bg);box-shadow:none;animation:none}
+.dh{padding:12px 20px;background:var(--side)}
+.dbody{flex:1;min-height:0;display:flex}
+.tabs{flex-direction:column;width:210px;flex:none;padding:12px;border-bottom:0;border-right:1px solid var(--line);background:var(--side);gap:2px;overflow:auto}
+.tab{border-radius:10px;text-align:left;justify-content:flex-start;border-bottom:0;padding:9px 12px;width:100%}
+.tab.on{background:var(--card2);border-bottom:0;box-shadow:inset 2px 0 0 var(--a)}
+.panes{flex:1;min-width:0;display:flex;flex-direction:column}
+.panes>.pane{flex:1}
+.db{padding:28px max(24px,calc((100% - 760px)/2))}
+.df{padding:14px max(24px,calc((100% - 760px)/2))}
 @keyframes spin{to{transform:rotate(360deg)}}
 .spin{animation:spin .8s linear infinite}
 button:disabled{opacity:.7;cursor:progress}
-.sw2{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);cursor:pointer;margin-top:8px}
+.sw2{color:var(--t)!important;font-size:13px!important;font-weight:400!important;display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);cursor:pointer;margin-top:8px}
 .sw2 input{width:18px;height:18px;padding:0;accent-color:var(--a);flex:none}
 .sw2 b{display:block;font-size:13px}.sw2 span{color:var(--m);font-size:12px}
 #emptybtn{margin-top:12px;padding:10px 22px}
@@ -210,7 +233,7 @@ html.simple #agentbar{background:transparent}
 html.simple #top{background:var(--bg)}
 html.simple input:focus,html.simple select:focus,html.simple textarea:focus{box-shadow:none}
 html.simple .box:focus-within{box-shadow:none}
-html.simple #dlg,html.simple #cdlg{background:#000a}
+html.simple #cdlg{background:#000a}
 html.simple .brand .mark{display:none}
 html.simple .typing i{animation:none;opacity:.6}
 #toast{position:fixed;bottom:96px;left:50%;transform:translateX(-50%);background:var(--card2);border:1px solid var(--line2);padding:10px 16px;border-radius:12px;display:none;z-index:50;max-width:80vw;box-shadow:0 10px 40px #0006}
@@ -219,11 +242,18 @@ html.simple .typing i{animation:none;opacity:.6}
   #side{position:fixed;z-index:15;top:0;bottom:0;left:0;transform:translateX(-100%);transition:transform .2s;width:280px}
   #side.open{transform:none;box-shadow:0 0 60px #000}
   #sideclose{display:none}
+  #agentb .lb,#efflbl{display:none}
+  #agentb,#effb{padding:8px}
   body{height:100dvh}
   #top{padding:10px 12px}#prov{min-width:0;flex:1}
   #msgs>.m,#pv,#bar{padding-left:12px;padding-right:12px}
   #msgs>.m{gap:10px}
   .g2,#custom{grid-template-columns:1fr}
+  .dbody{flex-direction:column}
+  .tabs{flex-direction:row;width:auto;border-right:0;border-bottom:1px solid var(--line);padding:6px;overflow-x:auto}
+  .tab{width:auto;padding:8px 12px;box-shadow:none!important}
+  .tab.on{background:var(--card2)}
+  .db{padding:18px 16px}.df{padding:12px 16px}
   input,textarea,select{font-size:16px}
   .body img{max-width:100%}
 }
@@ -245,13 +275,10 @@ html.simple .typing i{animation:none;opacity:.6}
     <button id="menu" class="ghost" title="Toggle sidebar (Ctrl+B)"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>
     <select id="prov"></select><div class="sp"></div>
     <button id="optb" class="ghost" title="Options: thinking level, system prompt"><svg viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg></button>
-    <button id="agentb" class="ghost" title="Agent mode: the model can request file/shell tools in a folder you choose"><svg viewBox="0 0 24 24"><path d="m4 17 6-6-6-6M12 19h8"/></svg>Agent</button>
   </div>
   <div id="optpanel">
-    <label for="eff">Thinking</label>
-    <select id="eff"><option value="auto">Default</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="max">Max</option></select>
     <label class="chk"><input type="checkbox" id="showthink"> Show model thinking</label>
-    <p class="note" style="margin:0">Appears when the model returns its reasoning. Pick a Thinking level above to ask for it.</p>
+    <p class="note" style="margin:0">Appears when the model returns its reasoning. Pick a Thinking level next to the send button to ask for it.</p>
     <label for="sys">System prompt</label>
     <textarea id="sys" placeholder="Optional instructions for the model"></textarea>
   </div>
@@ -261,13 +288,16 @@ html.simple .typing i{animation:none;opacity:.6}
     <span class="ahint">The model can only request tools; this app runs them inside the workspace.</span></div>
   <div id="msgs"></div><div id="pv"></div>
   <div id="bar"><div class="box">
-    <button id="att" title="Attach image (or paste)"><svg viewBox="0 0 24 24"><path d="m21.4 11.6-9 9a6 6 0 0 1-8.5-8.5l9-9a4 4 0 0 1 5.7 5.7l-9.1 9a2 2 0 0 1-2.8-2.8l8.4-8.5"/></svg></button><input id="file" type="file" accept="image/*" multiple hidden>
+    <button id="att" title="Attach image (or paste)"><svg viewBox="0 0 24 24"><path d="m21.4 11.6-9 9a6 6 0 0 1-8.5-8.5l9-9a4 4 0 0 1 5.7 5.7l-9.1 9a2 2 0 0 1-2.8-2.8l8.4-8.5"/></svg></button><button id="agentb" class="ghost" title="Agent mode: the model can request file/shell tools in a folder you choose"><svg viewBox="0 0 24 24"><path d="m4 17 6-6-6-6M12 19h8"/></svg><span class="lb">Agent</span></button><input id="file" type="file" accept="image/*" multiple hidden>
     <textarea id="in" rows="1" placeholder="Message LiteCode…"></textarea>
+    <div id="effwrap"><button id="effb" class="ghost" title="Thinking level"><svg viewBox="0 0 24 24"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></svg><span id="efflbl">Auto</span></button>
+      <div id="effmenu"><button data-v="auto">Auto</button><button data-v="low">Low</button><button data-v="medium">Medium</button><button data-v="high">High</button><button data-v="max">Max</button></div></div>
     <button id="send" class="primary" title="Send"></button></div></div>
 </div>
 <div id="dlg"><div class="card">
   <div class="dh">Settings<button id="px" class="ghost" style="padding:4px 6px"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
-  <div class="tabs"><button class="tab on" data-t="prov">Providers</button><button class="tab ex" data-t="cn">Connectors</button><button class="tab ex" data-t="sk">Skills</button><button class="tab ex" data-t="pl">Plugins</button><button class="tab" data-t="look">Appearance</button><button class="tab" data-t="data">Data</button></div>
+  <div class="dbody"><div class="tabs"><button class="tab on" data-t="prov">Providers</button><button class="tab ex" data-t="cn">Connectors</button><button class="tab ex" data-t="sk">Skills</button><button class="tab ex" data-t="pl">Plugins</button><button class="tab" data-t="look">Appearance</button><button class="tab" data-t="data">Data</button></div>
+  <div class="panes">
 
   <div class="pane on" id="pane-prov">
     <div class="db">
@@ -285,6 +315,8 @@ html.simple .typing i{animation:none;opacity:.6}
   <div class="pane" id="pane-cn">
     <div class="db">
       <p class="note" style="margin-top:0">Connectors (MCP servers) give Agent mode extra tools such as databases, GitHub or search. Every call asks for approval.</p>
+      <label>Start from</label><select id="cnpreset"><option value="">Custom…</option><option value="gh-remote">GitHub (remote, recommended)</option><option value="gh-docker">GitHub (local, needs Docker)</option></select>
+      
       <div class="g2"><div><label>Saved connector</label><select id="cnlist"></select></div><div><label>Type</label><select id="cntype"><option value="stdio">Local command</option><option value="http">Remote URL</option></select></div></div>
       <label>Name</label><input id="cnname" placeholder="e.g. GitHub">
       <div id="cn-stdio"><label>Command</label><input id="cncmd" placeholder="npx">
@@ -341,6 +373,7 @@ html.simple .typing i{animation:none;opacity:.6}
     </div>
   </div>
 </div></div>
+</div></div>
 <script>
 const $=id=>document.getElementById(id);
 const ICON={send:'<svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg>',stop:'<svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>',
@@ -366,9 +399,9 @@ function md(t){
       else{close();h+='<p>'+inline(l)+'</p>'}
     }close();return h;}).join('');
 }
-function renderBody(el,text,role){
+function renderBody(el,text,role,live=true){
   if(role==='user'){el.textContent=text;return;}
-  if(!text){el.innerHTML='<span class="typing"><i></i><i></i><i></i></span>';return;}
+  if(!text){el.innerHTML=live?'<span class="typing"><i></i><i></i><i></i></span>':'<i style="color:var(--m)">(no reply)</i>';return;}
   el.innerHTML=md(text);
   el.querySelectorAll('pre').forEach(pre=>{const b=document.createElement('button');b.textContent='Copy';
     b.onclick=()=>{navigator.clipboard.writeText(pre.querySelector('code').textContent);b.textContent='Copied';setTimeout(()=>b.textContent='Copy',1200);};pre.appendChild(b);});
@@ -387,12 +420,13 @@ function renderMsgs(){
     d.innerHTML='<div class="av"></div><div class="col"><div class="body"></div></div>';d.firstChild.textContent=m.role==='user'?'>':'<';d.firstChild.title=m.role==='user'?'You':'AI';
     const body=d.querySelector('.body');
     (m.images||[]).forEach(src=>{const i=document.createElement('img');i.src=src;body.appendChild(i);});
-    const t=document.createElement('div');body.appendChild(t);if(m.thinking)setThink(t,m.thinking,false);renderBody(t,m.content,m.role);box.appendChild(d);});
+    const t=document.createElement('div');body.appendChild(t);if(m.thinking)setThink(t,m.thinking,false);renderBody(t,m.content,m.role,!!streaming&&c.messages[c.messages.length-1]===m);box.appendChild(d);});
   box.scrollTop=box.scrollHeight;
 }
 function syncOpts(){
-  $('eff').value=S.effort||'auto';$('sys').value=S.sys||'';$('showthink').checked=S.showThink!==false;
-  $('optb').classList.toggle('set',(S.effort&&S.effort!=='auto')||!!(S.sys&&S.sys.trim()));
+  const ev=S.effort||'auto';$('efflbl').textContent={auto:'Auto',low:'Low',medium:'Medium',high:'High',max:'Max'}[ev]||'Auto';$('effb').classList.toggle('set',ev!=='auto');
+  document.querySelectorAll('#effmenu button').forEach(b=>b.classList.toggle('on',b.dataset.v===ev));$('sys').value=S.sys||'';$('showthink').checked=S.showThink!==false;
+  $('optb').classList.toggle('set',!!(S.sys&&S.sys.trim()));
 }
 function renderSide(){
   $('chats').innerHTML='';
@@ -412,12 +446,12 @@ const shrink=f=>new Promise(r=>{const img=new Image();img.onload=()=>{const s=Ma
   URL.revokeObjectURL(img.src);r(c.toDataURL('image/jpeg',.85));};img.src=URL.createObjectURL(f);});
 async function addFiles(files){for(const f of files)if(f.type.startsWith('image/'))pending.push(await shrink(f));renderPv();}
 
-let streaming=null,streamKind=null,agentHandler=null;
+let streaming=null,streamKind=null,agentHandler=null,wasStopped=false;
 const setBusy=b=>{$('send').innerHTML=b?ICON.stop:ICON.send;$('send').classList.toggle('stop',b);$('send').classList.toggle('primary',!b);$('send').title=b?'Stop':'Send';};
 const grow=()=>{const t=$('in');t.style.height='auto';t.style.height=Math.min(t.scrollHeight,200)+'px';};
 function finish(){document.querySelectorAll('#msgs details.think').forEach(d=>d.open=false);streaming=null;streamKind=null;setBusy(false);save();renderSide();}
 async function send(){
-  if(streaming){(streamKind==='agent'?api.agentStop:api.stop)(streaming);return;}
+  if(streaming){wasStopped=true;(streamKind==='agent'?api.agentStop:api.stop)(streaming);return;}
   const text=$('in').value.trim();if(!text&&!pending.length)return;
   const p=S.providers.find(x=>x.id===$('prov').value);
   if(!p){toast('Add a provider first.');openSettings('prov');return;}
@@ -425,16 +459,16 @@ async function send(){
   if(!chat())newChat();const c=chat();
   c.messages.push({role:'user',content:text,...(pending.length&&{images:pending})});
   if(c.title==='New chat')c.title=(text||'Image').slice(0,30);
-  const a={role:'assistant',content:''};c.messages.push(a);$('in').value='';grow();pending=[];renderPv();renderAll();
-  const id=uid();streaming=id;setBusy(true);S.prov=p.id;
+  const a={role:'assistant',content:''};c.messages.push(a);$('in').value='';grow();pending=[];renderPv();streaming='pending';renderAll();
+  const id=uid();streaming=id;wasStopped=false;setBusy(true);S.prov=p.id;
   const el=$('msgs').lastChild.querySelector('.body').lastChild;
   handler=m=>{if(m.id!==id)return;
     if(m.t==='think'){a.thinking=(a.thinking||'')+m.v;setThink(el,a.thinking,true);$('msgs').scrollTop=1e9;}
     else if(m.t==='delta'){a.content+=m.v;renderBody(el,a.content,'assistant');$('msgs').scrollTop=1e9;}
     else{if(m.t==='error'){a.content+='\n\n[Error] '+m.v;renderBody(el,a.content,'assistant');}
-      else if(!a.content)renderBody(el,'(empty response)','assistant');
+      else if(!a.content){a.content=wasStopped?'*Stopped.*':a.thinking?'*No answer came back, only thinking. Try again, or lower the Thinking level.*':'*The model returned an empty response.*';renderBody(el,a.content,'assistant');}
       finish();}};
-  api.start({id,p,effort:S.effort||'auto',system:$('sys').value,messages:c.messages.slice(0,-1)}).catch(e=>handler({id,t:'error',v:e.message}));
+  api.start({id,p,effort:S.effort||'auto',system:$('sys').value,messages:c.messages.slice(0,-1).filter(x=>x.content||(x.images&&x.images.length))}).catch(e=>handler({id,t:'error',v:e.message}));
 }
 api.on(m=>handler&&handler(m));
 
@@ -470,7 +504,7 @@ async function agentSend(text,p){
   const history=c.messages.map(m=>({role:m.role,content:(m.final??m.content)||''})).filter(m=>m.content);
   c.messages.push({role:'user',content:text});
   if(c.title==='New chat')c.title=text.slice(0,30);
-  const a={role:'assistant',content:'',final:''};c.messages.push(a);$('in').value='';grow();renderAll();
+  const a={role:'assistant',content:'',final:''};c.messages.push(a);$('in').value='';grow();streaming='pending';renderAll();
   const id=uid();streaming=id;streamKind='agent';setBusy(true);S.prov=p.id;
   const el=$('msgs').lastChild.querySelector('.body').lastChild;
   const parts=[];
@@ -484,7 +518,7 @@ async function agentSend(text,p){
     else if(m.t==='call'){parts.push({id:m.callId,label:agentLabel(m.name,m.args)});draw();}
     else if(m.t==='result'){const x=parts.find(q=>q.id===m.callId);if(x){x.ok=!!m.ok;x.error=m.error;}draw();}
     else if(m.t==='confirm')showConfirm(m);
-    else if(m.t==='done'){a.final=m.text||(m.stopped?'_(stopped)_':'');end();}
+    else if(m.t==='done'){a.final=m.text||(m.stopped?'*(stopped)*':'');end();}
     else if(m.t==='error'){a.final='[Error] '+m.error;end();}};
   draw();
   api.agentRun({id,p,task:text,history,effort:S.effort||'auto'}).then(r=>{if(r&&r.error&&agentHandler)agentHandler({id,t:'error',error:r.error});})
@@ -525,7 +559,10 @@ $('optb').onclick=e=>{e.stopPropagation();toggleOpts();};
 document.addEventListener('mousedown',e=>{if(optOpen()&&!e.target.closest('#optpanel,#optb'))toggleOpts(false);});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&optOpen())toggleOpts(false);});
 $('showthink').onchange=()=>{S.showThink=$('showthink').checked;save();renderMsgs();};
-$('eff').onchange=()=>{S.effort=$('eff').value;save();syncOpts();};
+$('effb').onclick=e=>{e.stopPropagation();$('effmenu').classList.toggle('open');};
+$('effmenu').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.effort=b.dataset.v;save();syncOpts();$('effmenu').classList.remove('open');};
+document.addEventListener('mousedown',e=>{if(!e.target.closest('#effwrap'))$('effmenu').classList.remove('open');});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')$('effmenu').classList.remove('open');});
 $('sys').oninput=()=>{S.sys=$('sys').value;saveSoon();syncOpts();};
 
 /* ---------------- settings dialog ---------------- */
@@ -653,10 +690,15 @@ const cnRead=()=>({id:cnCur||undefined,name:$('cnname').value,type:$('cntype').v
   url:$('cnurl').value,headers:kv($('cnhdr').value,':'),ask:$('cnask').checked,enabled:$('cnen').checked});
 $('cnlist').onchange=()=>cnFill(EXT.mcp.find(x=>x.id===$('cnlist').value));
 $('cntype').onchange=()=>{$('cn-stdio').style.display=$('cntype').value==='http'?'none':'';$('cn-http').style.display=$('cntype').value==='http'?'':'none';};
+const CN_PRESETS={
+  'gh-remote':{name:'GitHub',type:'http',url:'https://api.githubcopilot.com/mcp/',headers:{Authorization:'Bearer PASTE_YOUR_GITHUB_TOKEN'},ask:true,enabled:true,hint:'Create a personal access token at github.com/settings/tokens (fine-grained, only the repos you need) and replace PASTE_YOUR_GITHUB_TOKEN in the headers.'},
+  'gh-docker':{name:'GitHub',type:'stdio',command:'docker',args:['run','-i','--rm','-e','GITHUB_PERSONAL_ACCESS_TOKEN','ghcr.io/github/github-mcp-server'],env:{GITHUB_PERSONAL_ACCESS_TOKEN:'PASTE_YOUR_GITHUB_TOKEN'},ask:true,enabled:true,hint:'Needs Docker Desktop running. Create a personal access token at github.com/settings/tokens and replace PASTE_YOUR_GITHUB_TOKEN.'}};
+$('cnpreset').onchange=()=>{const p=CN_PRESETS[$('cnpreset').value];if(!p)return;cnFill(p);cnCur=null;$('cnlist').value='';$('cnres').textContent=p.hint;$('cnpreset').value='';};
+const cnPlaceholder=()=>{const c=cnRead();if(JSON.stringify([c.headers,c.env]).includes('PASTE_YOUR')){$('cnres').textContent='Replace PASTE_YOUR_GITHUB_TOKEN with your own token first.';return true;}return false;};
 $('cnnew').onclick=()=>{cnFill(null);renderCn();};
-$('cnsave').onclick=async()=>{const r=await extCall('mcp:save',cnRead());if(r){cnCur=r.saved;renderCn();toast('Saved');}};
+$('cnsave').onclick=async()=>{if(cnPlaceholder())return;const r=await extCall('mcp:save',cnRead());if(r){cnCur=r.saved;renderCn();toast('Saved');}};
 $('cndel').onclick=async()=>{if(!cnCur)return;if(await extCall('mcp:delete',cnCur)){cnFill(null);renderCn();}};
-$('cntest').onclick=async()=>{const b=$('cntest');b.disabled=true;$('cnres').textContent='Connecting…';
+$('cntest').onclick=async()=>{if(cnPlaceholder())return;const b=$('cntest');b.disabled=true;$('cnres').textContent='Connecting…';
   const r=await api.ext('mcp:test',cnRead());b.disabled=false;
   $('cnres').textContent=r.error?'✗ '+r.error:r.ok?'✓ Connected. '+r.tools.length+' tool'+(r.tools.length===1?'':'s')+': '+r.tools.slice(0,12).join(', '):'✗ '+r.error;};
 /* skills */

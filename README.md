@@ -41,7 +41,7 @@ The model never touches your files directly. It can only *ask* for a tool, and t
 
 **Connectors, skills and plugins (desktop)**
 
-- **Connectors**: add MCP servers (a local command or a remote URL) to give the agent more tools. Each call asks for approval, and you can test a connector from Settings.
+- **Connectors**: add MCP servers (a local command or a remote URL; a GitHub preset is built in, you only add your token) to give the agent more tools. Each call asks for approval, and you can test a connector from Settings.
 - **Skills**: reusable instructions the agent loads only when a task needs them. Write your own or import a folder with a `SKILL.md`.
 - **Plugins**: install a folder that bundles skills and connectors. Its connectors stay off until you allow each one.
 
