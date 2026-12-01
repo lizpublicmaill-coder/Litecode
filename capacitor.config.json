@@ -1,6 +1,0 @@
-{
-  "appId": "com.litechat.app",
-  "appName": "LiteCode",
-  "webDir": "www",
-  "server": { "androidScheme": "http", "cleartext": true }
-}
