@@ -108,3 +108,22 @@ test('openai-compatible adapter sends a default max_tokens so providers that nee
   await makeChat({ type: 'openai', baseUrl: 'https://x', model: 'm', maxTokens: 999 }, { fetchImpl })([{ role: 'user', content: 'hi' }], []);
   assert.equal(sent.max_tokens, 999);
 });
+
+test('listModels reads each provider format', async () => {
+  const { listModels } = require('../agent/models');
+  const mk = body => async url => ({ ok: true, text: async () => JSON.stringify(body), _u: url });
+  assert.deepEqual(await listModels({ type: 'openai', baseUrl: 'http://x/v1' }, { fetchImpl: mk({ data: [{ id: 'b' }, { id: 'a' }] }) }), ['a', 'b']);
+  assert.deepEqual(await listModels({ type: 'anthropic', baseUrl: 'http://x' }, { fetchImpl: mk({ data: [{ id: 'claude-x' }] }) }), ['claude-x']);
+  assert.deepEqual(await listModels({ type: 'gemini', baseUrl: 'http://x' }, { fetchImpl: mk({ models: [{ name: 'models/g1', supportedGenerationMethods: ['generateContent'] }, { name: 'models/emb', supportedGenerationMethods: ['embedContent'] }] }) }), ['g1']);
+  await assert.rejects(listModels({ type: 'openai', baseUrl: 'http://x' }, { fetchImpl: async () => ({ ok: false, status: 401, text: async () => 'no' }) }), /401/);
+});
+
+test('chat adapters report token usage', async () => {
+  const mk = body => async () => ({ ok: true, text: async () => JSON.stringify(body) });
+  const o = await makeChat({ type: 'openai', baseUrl: 'http://x', model: 'm' }, { fetchImpl: mk({ choices: [{ message: { content: 'hi' } }], usage: { prompt_tokens: 10, completion_tokens: 4 } }) })([{ role: 'user', content: 'x' }], []);
+  assert.deepEqual(o.usage, { in: 10, out: 4 });
+  const a = await makeChat({ type: 'anthropic', baseUrl: 'http://x', model: 'm' }, { fetchImpl: mk({ content: [{ type: 'text', text: 'hi' }], usage: { input_tokens: 7, output_tokens: 2 } }) })([{ role: 'user', content: 'x' }], []);
+  assert.deepEqual(a.usage, { in: 7, out: 2 });
+  const g = await makeChat({ type: 'gemini', baseUrl: 'http://x', model: 'm', apiKey: 'k' }, { fetchImpl: mk({ candidates: [{ content: { parts: [{ text: 'hi' }] } }], usageMetadata: { promptTokenCount: 5, candidatesTokenCount: 3 } }) })([{ role: 'user', content: 'x' }], []);
+  assert.deepEqual(g.usage, { in: 5, out: 3 });
+});

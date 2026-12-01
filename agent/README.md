@@ -1,7 +1,7 @@
-# Agent tool layer (main process)
+# Agent tool layer
 
 The model never touches the disk. It can only *request* tool calls; `agent/tools.js` validates, confirms,
-executes and redacts them inside the Electron **main process** (the renderer has no fs/shell access).
+executes and redacts them inside the terminal app process.
 
 | File | Role |
 |---|---|
@@ -11,13 +11,12 @@ executes and redacts them inside the Electron **main process** (the renderer has
 | `redact.js` | Redacts AWS/OpenAI/Anthropic/Google/GitHub/Slack/JWT/Bearer tokens, private keys, `password=…`-style values, and every value in `.env*` files. |
 | `models.js` | Tool-calling adapters for OpenAI-compatible, Anthropic and Gemini. |
 | `loop.js` | `runAgent`: `messages=[system,user]` → `chat()` → run tool calls → append results → repeat until plain text (step limit 40). |
-| `ipc.js` | IPC: workspace picker, config, run/stop, approval round trip, JSONL log (`agent-log.jsonl` in the app data folder). |
 
 ## Shells
 `bash` takes an optional `shell`: `powershell`, `cmd` or `bash`. On Windows the default is **PowerShell** (`powershell.exe`, run with `-NoProfile -NonInteractive` and an encoded command, so quoting never breaks); elsewhere it is the system shell. The same approval dialog and dangerous-command guard apply to every shell. The guard also flags PowerShell-specific cases: `Format-Volume`, `Clear-Disk`, `Restart-Computer`/`Stop-Computer`, `Set-ExecutionPolicy`, `irm … | iex`, recursive deletes of your home or Windows folders.
 
 ## Computer control (Windows, off by default)
-Turn on **Computer: ask each time / automatic** in the Agent bar. `desktop.js` adds `windows`, `screenshot`, `mouse`, `type_text`, `press_keys`, `launch`, `focus_window`, `close_window`, `clipboard`, all run through PowerShell in the main process.
+Not yet exposed in the terminal app. `desktop.js` adds `windows`, `screenshot`, `mouse`, `type_text`, `press_keys`, `launch`, `focus_window`, `close_window`, `clipboard`, all run through PowerShell.
 - **Ask**: one prompt per task to let the agent see the screen; every click, keystroke, launch, close and clipboard write asks first.
 - **Automatic**: no prompts. This is separate from the file "Auto-approve" setting. Press **Stop** to halt immediately.
 - Screenshots are downscaled (max 1280px) and sent to your AI provider, so you need a **vision-capable model**. Only the 2 newest screenshots are kept in context. Mouse coordinates are pixels of the latest screenshot and are mapped back to real screen positions.

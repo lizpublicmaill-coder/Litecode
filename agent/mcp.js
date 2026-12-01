@@ -16,12 +16,15 @@ function winArg(a) {
 
 class Rpc {
   constructor(timeoutMs) { this.id = 0; this.pending = new Map(); this.timeoutMs = timeoutMs; }
-  request(method, params) {
-    const id = ++this.id;
+  hint() { return ''; }
+  request(method, params, { timeoutMs, signal } = {}) {
+    const id = ++this.id, ms = timeoutMs || this.timeoutMs;
     return new Promise((resolve, reject) => {
-      const t = setTimeout(() => { this.pending.delete(id); reject(new Error(`MCP "${method}" timed out`)); }, this.timeoutMs);
+      if (signal?.aborted) return reject(Object.assign(new Error('Aborted'), { name: 'AbortError' }));
+      const t = setTimeout(() => { this.pending.delete(id); reject(new Error(`MCP "${method}" timed out after ${Math.round(ms / 1000)}s${this.hint()}`)); }, ms);
+      if (signal) signal.addEventListener('abort', () => { if (this.pending.delete(id)) { clearTimeout(t); reject(Object.assign(new Error('Aborted'), { name: 'AbortError' })); } }, { once: true });
       this.pending.set(id, { resolve, reject, t });
-      this._send({ jsonrpc: '2.0', id, method, ...(params ? { params } : {}) }).catch(e => { clearTimeout(t); this.pending.delete(id); reject(e); });
+      this._send({ jsonrpc: '2.0', id, method, ...(params ? { params } : {}) }, ms).catch(e => { clearTimeout(t); this.pending.delete(id); reject(e); });
     });
   }
   notify(method, params) { return this._send({ jsonrpc: '2.0', method, ...(params ? { params } : {}) }); }
@@ -42,6 +45,7 @@ class Rpc {
 
 class StdioClient extends Rpc {
   constructor(server, { timeoutMs }) { super(timeoutMs); this.server = server; this.stderr = ''; }
+  hint() { const t = this.stderr.trim().split('\n').pop(); return t ? ` (server said: ${t.slice(0, 200)})` : ' (the server printed nothing; is the command installed and does it speak MCP over stdio?)'; }
   async start() {
     const s = this.server, win = process.platform === 'win32';
     if (!s.command || !String(s.command).trim()) throw new Error('No command configured');
@@ -75,12 +79,12 @@ class HttpClient extends Rpc {
     let u; try { u = new URL(this.server.url); } catch { throw new Error('Invalid URL'); }
     if (!/^https?:$/.test(u.protocol)) throw new Error('Only http(s) URLs are allowed');
   }
-  async _send(obj) {
+  async _send(obj, ms) {
     const headers = { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', ...(this.server.headers || {}) };
     if (this.sid) headers['Mcp-Session-Id'] = this.sid;
     if (this.version) headers['MCP-Protocol-Version'] = this.version;
     let r;
-    try { r = await this.fetch(this.server.url, { method: 'POST', headers, body: JSON.stringify(obj), signal: AbortSignal.timeout(this.timeoutMs) }); }
+    try { r = await this.fetch(this.server.url, { method: 'POST', headers, body: JSON.stringify(obj), signal: AbortSignal.timeout(ms || this.timeoutMs) }); }
     catch (e) {
       if (e && (e.name === 'TimeoutError' || e.name === 'AbortError')) throw new Error('Timed out waiting for the server');
       const why = e && e.cause ? (e.cause.code || e.cause.message) : e && e.message;
@@ -115,7 +119,7 @@ class HttpClient extends Rpc {
   close() { /* stateless from our side */ }
 }
 
-async function connect(server, { timeoutMs = 15000, fetchImpl } = {}) {
+async function connect(server, { timeoutMs = 60000, fetchImpl } = {}) {
   const c = server.type === 'http' ? new HttpClient(server, { timeoutMs, fetchImpl }) : new StdioClient(server, { timeoutMs });
   try {
     await c.start();
@@ -137,8 +141,9 @@ async function listTools(c) {
 }
 
 const MAX_TEXT = 30000;
-async function callTool(c, name, args) {
-  const r = await c.request('tools/call', { name, arguments: args || {} });
+const CALL_TIMEOUT = 120000;
+async function callTool(c, name, args, { signal, timeoutMs = CALL_TIMEOUT } = {}) {
+  const r = await c.request('tools/call', { name, arguments: args || {} }, { signal, timeoutMs });
   let text = (r.content || []).map(p => p.type === 'text' ? p.text : p.type === 'image' ? '[image omitted]' : p.type === 'resource' ? (p.resource && p.resource.text) || '[resource omitted]' : `[${p.type} omitted]`).join('\n');
   if (!text && r.structuredContent) text = JSON.stringify(r.structuredContent);
   if (text.length > MAX_TEXT) text = text.slice(0, MAX_TEXT) + '…';
@@ -165,7 +170,7 @@ async function openServers(servers, opts = {}) {
           parameters: { ...schema, type: 'object', properties: schema.properties || {} },
           auto: s.ask === false,
           summary: a => ({ summary: `Call ${s.name} › ${t.name}`, detail: JSON.stringify(a, null, 2).slice(0, 4000) }),
-          run: a => callTool(c, t.name, a),
+          run: (a, ctx) => callTool(c, t.name, a, { signal: ctx && ctx.signal }),
         });
       }
     } catch (e) { errors.push({ server: s.name, error: String(e.message || e).slice(0, 300) }); }

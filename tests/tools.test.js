@@ -384,3 +384,50 @@ test('runAgent: a reply with only thinking and no answer/tool call is nudged onc
   assert.equal(r2.text, ''); assert.equal(r2.empty, true);
   assert.equal(r2.messages.filter(m => /stopped without/.test(m.content || '')).length, 1);  // only nudged once, not forever
 });
+
+test('grep never returns .env contents (both engines)', async () => {
+  const fs = require('fs'), os = require('os'), path = require('path');
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'lc-env-'));
+  fs.writeFileSync(path.join(d, '.env'), 'DB=hunter2hunter2\n');
+  fs.writeFileSync(path.join(d, 'a.txt'), 'hunter2hunter2 in code\n');
+  for (const useRipgrep of [true, false]) {
+    const t = createDispatcher({ root: d, mode: 'readonly', useRipgrep });
+    const r = await t.dispatch({ name: 'grep', arguments: { pattern: 'hunter2' } });
+    assert.ok(r.ok);
+    assert.deepEqual(r.matches.map(m => m.file), ['a.txt']);
+  }
+});
+
+test('abort signal kills a running shell command', async () => {
+  const fs = require('fs'), os = require('os'), path = require('path');
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'lc-ab-'));
+  const t = createDispatcher({ root: d, mode: 'normal', autoApprove: true, confirm: async () => true });
+  const ac = new AbortController();
+  const p = t.dispatch({ name: 'bash', arguments: { command: 'sleep 30', shell: 'bash' } }, { signal: ac.signal });
+  setTimeout(() => ac.abort(), 200);
+  const t0 = Date.now(), r = await p;
+  assert.equal(r.ok, false); assert.match(r.error, /Stopped/); assert.ok(Date.now() - t0 < 5000);
+});
+
+test('onChange gives the previous content of written and edited files (for undo)', async () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'lc-undo-')); const seen = [];
+  const t = createDispatcher({ root: d, mode: 'normal', autoApprove: true, confirm: async () => true, onChange: c => seen.push(c) });
+  await t.dispatch({ name: 'write', arguments: { filePath: 'a.txt', content: 'one' } });
+  await t.dispatch({ name: 'edit', arguments: { filePath: 'a.txt', oldString: 'one', newString: 'two' } });
+  assert.equal(seen[0].before, null);
+  assert.equal(seen[1].before.toString(), 'one');
+  assert.equal(fs.readFileSync(path.join(d, 'a.txt'), 'utf8'), 'two');
+});
+
+test('edit approval shows a line diff with context', async () => {
+  const { lineDiff } = require('../agent/tools');
+  const d = lineDiff('a\nb\nc\nd\ne\nf\ng\nh', 'a\nb\nX\nd\ne\nf\ng\nh\ni');
+  assert.match(d, /^@@ line 1/);
+  assert.match(d, /\n- c\n\+ X\n/);
+  assert.match(d, /\n@@ line 7\n/);
+  assert.equal(lineDiff('same', 'same'), '');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lc-diff-')); fs.writeFileSync(path.join(root, 'f.txt'), 'one\ntwo\nthree\n');
+  let seen; const t = createDispatcher({ root, mode: 'normal', confirm: async r => { seen = r; return false; } });
+  await t.dispatch({ name: 'edit', arguments: { filePath: 'f.txt', oldString: 'two', newString: 'TWO' } });
+  assert.match(seen.detail, /- two\n\+ TWO/);
+});

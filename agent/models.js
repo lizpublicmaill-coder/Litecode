@@ -51,7 +51,7 @@ function openaiChat(p, base, fetchImpl, effort) {
     const text = msg.content || '', tool_calls = (msg.tool_calls || []).map(tc => ({ id: tc.id, name: tc.function?.name, arguments: tc.function?.arguments || '{}' }));
     const thinking = String(msg.reasoning_content || msg.reasoning || '');
     if (!text && !tool_calls.length && !thinking) throw emptyError('OpenAI-compatible', choice?.finish_reason, msg.refusal, body.tools?.length);
-    return { text, thinking, tool_calls };
+    const u = j.usage; return { text, thinking, tool_calls, ...(u ? { usage: { in: u.prompt_tokens || 0, out: u.completion_tokens || 0 } } : {}) };
   };
 }
 
@@ -84,7 +84,7 @@ function anthropicChat(p, base, fetchImpl, effort) {
     const tool_calls = blocks.filter(b => b.type === 'tool_use').map(b => ({ id: b.id, name: b.name, arguments: b.input || {} }));
     const thinking = blocks.filter(b => b.type === 'thinking' && b.thinking).map(b => b.thinking).join('\n\n');
     if (!text && !tool_calls.length && !thinking) throw emptyError('Anthropic', j.stop_reason, undefined, body.tools?.length);
-    return { text, thinking, tool_calls, raw: blocks };
+    const u = j.usage; return { text, thinking, tool_calls, raw: blocks, ...(u ? { usage: { in: (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0), out: u.output_tokens || 0 } } : {}) };
   };
 }
 
@@ -136,7 +136,7 @@ function geminiChat(p, base, fetchImpl, effort) {
     const tool_calls = parts.filter(x => x.functionCall).map(x => ({ id: 'call_' + (++n), name: x.functionCall.name, arguments: x.functionCall.args || {} }));
     const thinking = parts.filter(x => x.text && x.thought).map(x => x.text).join('\n\n');
     if (!text && !tool_calls.length && !thinking) throw emptyError('Gemini', cand?.finishReason, undefined, body.tools?.length);
-    return { text, thinking, tool_calls, raw: parts };
+    const u = j.usageMetadata; return { text, thinking, tool_calls, raw: parts, ...(u ? { usage: { in: u.promptTokenCount || 0, out: (u.candidatesTokenCount || 0) + (u.thoughtsTokenCount || 0) } } : {}) };
   };
 }
 
@@ -148,4 +148,22 @@ function makeChat(p, { effort = 'auto', fetchImpl = fetch } = {}) {
   return openaiChat(p, base, fetchImpl, effort);
 }
 
-module.exports = { makeChat, cleanSchema, emptyError };
+/** Ask the provider which models it offers. Returns a sorted list of ids. */
+async function listModels(p, { fetchImpl = fetch, signal } = {}) {
+  const base = String(p.baseUrl || '').replace(/\/+$/, '');
+  if (!base) throw new Error('Provider has no Base URL');
+  let url, headers = {};
+  if (p.type === 'anthropic') { url = base + '/v1/models?limit=100'; headers = { 'x-api-key': p.apiKey || '', 'anthropic-version': '2023-06-01' }; }
+  else if (p.type === 'gemini') { url = base + '/v1beta/models?pageSize=200'; headers = { 'x-goog-api-key': p.apiKey || '' }; }
+  else { url = base + '/models'; if (p.apiKey) headers = { Authorization: 'Bearer ' + p.apiKey }; }
+  const r = await fetchImpl(url, { headers, signal });
+  const text = await r.text();
+  if (!r.ok) throw new Error(`HTTP ${r.status}: ${text.slice(0, 200)}`);
+  let j; try { j = JSON.parse(text); } catch { throw new Error('Provider returned invalid JSON'); }
+  let ids;
+  if (p.type === 'gemini') ids = (j.models || []).filter(x => !x.supportedGenerationMethods || x.supportedGenerationMethods.includes('generateContent')).map(x => String(x.name || '').replace(/^models\//, ''));
+  else ids = (j.data || j.models || []).map(x => (typeof x === 'string' ? x : x.id || x.name));
+  return [...new Set(ids.filter(Boolean))].sort();
+}
+
+module.exports = { makeChat, cleanSchema, emptyError, listModels };

@@ -247,6 +247,36 @@ function previewLines(text, maxLines = 30, maxChars = 3000) {
 }
 
 /* ------------------------------ dispatcher ------------------------------ */
+
+/** Line diff for approval prompts: "@@ -line" hunk headers, then "+", "-" and " " lines (2 lines of context). */
+function lineDiff(oldText, newText, { context = 2, maxLines = 60 } = {}) {
+  const a = oldText.split('\n'), b = newText.split('\n');
+  let p = 0; while (p < a.length && p < b.length && a[p] === b[p]) p++;
+  let sa = a.length, sb = b.length; while (sa > p && sb > p && a[sa - 1] === b[sb - 1]) { sa--; sb--; }
+  const am = a.slice(p, sa), bm = b.slice(p, sb), ops = [];
+  for (let i = 0; i < p; i++) ops.push([' ', a[i]]);
+  if (am.length * bm.length <= 4e6) {
+    const n = am.length, m = bm.length, W = m + 1, L = new Uint16Array((n + 1) * W);
+    for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i * W + j] = am[i] === bm[j] ? L[(i + 1) * W + j + 1] + 1 : Math.max(L[(i + 1) * W + j], L[i * W + j + 1]);
+    let i = 0, j = 0;
+    while (i < n && j < m) { if (am[i] === bm[j]) { ops.push([' ', am[i]]); i++; j++; } else if (L[(i + 1) * W + j] >= L[i * W + j + 1]) ops.push(['-', am[i++]]); else ops.push(['+', bm[j++]]); }
+    while (i < n) ops.push(['-', am[i++]]); while (j < m) ops.push(['+', bm[j++]]);
+  } else { for (const l of am) ops.push(['-', l]); for (const l of bm) ops.push(['+', l]); }
+  for (let i = sa; i < a.length; i++) ops.push([' ', a[i]]);
+  // keep changed lines plus context, with hunk headers
+  const keep = new Array(ops.length).fill(false);
+  ops.forEach((o, i) => { if (o[0] !== ' ') for (let k = Math.max(0, i - context); k <= Math.min(ops.length - 1, i + context); k++) keep[k] = true; });
+  const out = []; let oldNo = 0, newNo = 0, prev = -2;
+  ops.forEach((o, i) => {
+    if (o[0] !== '+') oldNo++; if (o[0] !== '-') newNo++;
+    if (!keep[i]) return;
+    if (i !== prev + 1) out.push(`@@ line ${o[0] === '+' ? newNo : oldNo}`);
+    prev = i; out.push(o[0] + ' ' + String(o[1]).slice(0, 200));
+  });
+  if (out.length > maxLines) return out.slice(0, maxLines).join('\n') + `\n… (${out.length - maxLines} more diff lines)`;
+  return out.join('\n');
+}
+
 /**
  * opts:
  *   root          workspace folder (required)
@@ -312,10 +342,13 @@ function createDispatcher(opts = {}) {
       let existed = false;
       try { const st = fs.statSync(abs); if (st.isDirectory()) throw new ToolError(`${rel} is a directory`); existed = true; }
       catch (e) { if (e instanceof ToolError) throw e; }
-      const ok = await approve({ tool: 'write', path: rel, summary: `${existed ? 'OVERWRITE' : 'Create'} ${rel} (${bytes} bytes)`, detail: previewLines(content) });
+      let detail = previewLines(content);
+      if (existed) { try { const old = fs.readFileSync(abs, 'utf8'); detail = old === content ? '(no changes: identical content)' : lineDiff(old, content); } catch {} }
+      const ok = await approve({ tool: 'write', path: rel, summary: `${existed ? 'OVERWRITE' : 'Create'} ${rel} (${bytes} bytes)`, detail });
       if (!ok) throw new ToolError('The user denied this write. Nothing was changed.');
       fs.mkdirSync(path.dirname(abs), { recursive: true });
       resolveInside(rootReal, filePath); // re-verify after creating directories
+      if (opts.onChange) { try { opts.onChange({ path: rel, abs, before: existed ? fs.readFileSync(abs) : null }); } catch {} }
       fs.writeFileSync(abs, content, 'utf8');
       return { ok: true, path: rel, created: !existed, bytes };
     },
@@ -336,9 +369,10 @@ function createDispatcher(opts = {}) {
       if (count > 1 && !replaceAll) throw new ToolError(`oldString matches ${count} places. Add surrounding context to make it unique, or set replaceAll to true.`);
       const ok = await approve({
         tool: 'edit', path: rel, summary: `Edit ${rel} (${count} replacement${count > 1 ? 's' : ''})`,
-        detail: truncate('--- old\n' + previewLines(oldString, 15, 1500) + '\n+++ new\n' + previewLines(newString, 15, 1500), 3200),
+        detail: lineDiff(text, text.split(from).join(to)),
       });
       if (!ok) throw new ToolError('The user denied this edit. Nothing was changed.');
+      if (opts.onChange) { try { opts.onChange({ path: rel, abs, before: fs.readFileSync(abs) }); } catch {} }
       fs.writeFileSync(abs, text.split(from).join(to), 'utf8');
       return { ok: true, path: rel, replacements: count };
     },
@@ -370,6 +404,7 @@ function createDispatcher(opts = {}) {
       let truncated = false;
       const scan = f => {
         const relF = posix(path.relative(rootReal, f));
+        if (/^\.env/i.test(path.basename(f))) return;   // secrets files: use read (redacted)
         if (inc && !inc.test(posix(path.relative(abs, f)))) return;
         let st; try { st = fs.statSync(f); } catch { return; }
         if (st.size > 2 * 1024 * 1024) return;
@@ -389,7 +424,7 @@ function createDispatcher(opts = {}) {
       return { ok: true, engine: 'js', matches, count: matches.length, truncated };
     },
 
-    async bash({ command, shell, timeoutMs = 120000 }) {
+    async bash({ command, shell, timeoutMs = 120000 }, ctx = {}) {
       if (!command.trim()) throw new ToolError('command is empty');
       timeoutMs = Math.max(1000, Math.min(timeoutMs, 600000));
       const danger = dangerReason(command, { protectedBranches: opts.protectedBranches });
@@ -399,7 +434,7 @@ function createDispatcher(opts = {}) {
       } else if (!(await approve({ tool: 'bash', summary: `Run ${(shell || defaultShell())} command`, detail: command }))) {
         throw new ToolError('The user denied this command.');
       }
-      return runShell(command, rootReal, timeoutMs, maxOutput, shell);
+      return runShell(command, rootReal, timeoutMs, maxOutput, shell, ctx.signal);
     },
 
     async webfetch({ url }) {
@@ -438,12 +473,12 @@ function createDispatcher(opts = {}) {
   for (const x of opts.extraTools || []) {
     if (!x || !x.name || IMPL[x.name] || (readonly && !x.readOnly)) continue;
     extraMap.set(x.name, x); enabled.add(x.name);
-    IMPL[x.name] = async args => {
+    IMPL[x.name] = async (args, ctx = {}) => {
       if (!x.auto) {
         const r = x.summary ? x.summary(args) : { summary: 'Call ' + x.name, detail: JSON.stringify(args).slice(0, 4000) };
         if (!(await ask({ tool: 'mcp', ...r }))) throw new ToolError('The user denied this call.');
       }
-      const out = await x.run(args);
+      const out = await x.run(args, ctx);
       return out && typeof out === 'object' ? out : { ok: true, result: out };
     };
   }
@@ -453,7 +488,7 @@ function createDispatcher(opts = {}) {
   }
 
   /** call = { id, name, arguments } (arguments: object or JSON string) */
-  async function dispatch(call) {
+  async function dispatch(call, ctx = {}) {
     const t0 = Date.now();
     const name = call && call.name;
     let args = call && call.arguments;
@@ -467,7 +502,7 @@ function createDispatcher(opts = {}) {
         if (typeof args !== 'object' || Array.isArray(args)) throw new ToolError('Arguments must be a JSON object');
         for (const k of extraMap.get(name).parameters.required || []) if (!(k in args)) throw new ToolError(`Missing required argument "${k}"`);
       } else args = validateArgs(ALL_SCHEMAS[name].parameters, args);
-      result = await IMPL[name](args);
+      result = await IMPL[name](args, ctx);
     } catch (e) {
       const msg = e instanceof ToolError ? e.message : (e && e.code ? `${e.code}: ${e.syscall || 'operation'} failed` : 'Tool failed: ' + (e && e.message));
       result = { ok: false, error: scrub(msg) };
@@ -502,7 +537,7 @@ function summarizeArgs(args) {
 function ripgrep(rootReal, pattern, relPath, include) {
   return new Promise(resolve => {
     const args = ['--no-config', '--line-number', '--no-heading', '--color', 'never', '--max-columns', '300', '--max-columns-preview',
-      '--hidden', '--glob', '!.git', '--glob', '!node_modules', '--max-count', '50'];
+      '--hidden', '--glob', '!.git', '--glob', '!node_modules', '--glob', '!.env*', '--glob', '!**/.env*', '--max-count', '50'];
     if (include) args.push('--glob', include);
     args.push('-e', pattern, '--', relPath === '' ? '.' : relPath);
     let child, out = '', err = '', done = false;
@@ -543,7 +578,7 @@ function shellSpec(shell, command, platform = process.platform) {
   return null;
 }
 
-function runShell(command, cwd, timeoutMs, maxOutput, shell) {
+function runShell(command, cwd, timeoutMs, maxOutput, shell, signal) {
   return new Promise(resolve => {
     const isWin = process.platform === 'win32';
     let child, stdout = '', stderr = '', truncated = false, timedOut = false, settled = false;
@@ -558,14 +593,17 @@ function runShell(command, cwd, timeoutMs, maxOutput, shell) {
       catch { try { child.kill('SIGKILL'); } catch {} }
     };
     const timer = setTimeout(() => { timedOut = true; kill(); }, timeoutMs);
+    let aborted = false;
+    if (signal) { const onAbort = () => { aborted = true; kill(); }; if (signal.aborted) onAbort(); else signal.addEventListener('abort', onAbort, { once: true }); }
     child.stdout.on('data', d => { stdout = cap(stdout, d.toString()); });
     child.stderr.on('data', d => { stderr = cap(stderr, d.toString()); });
     child.on('error', () => finish({ ok: false, error: 'Command failed to start' }));
     child.on('close', (code, signal) => {
+      if (aborted) return finish({ ok: false, error: 'Stopped by the user', stdout, stderr, truncated });
       if (timedOut) return finish({ ok: false, error: `Command timed out after ${timeoutMs} ms`, stdout, stderr, truncated });
       finish({ ok: true, exitCode: code, ...(signal ? { signal } : {}), stdout, stderr, truncated });
     });
   });
 }
 
-module.exports = { shellSpec, createDispatcher, getToolDefs, enabledTools, validateArgs, globToRegExp, isPrivateIp, htmlToText, SCHEMAS };
+module.exports = { lineDiff, shellSpec, createDispatcher, getToolDefs, enabledTools, validateArgs, globToRegExp, isPrivateIp, htmlToText, SCHEMAS };

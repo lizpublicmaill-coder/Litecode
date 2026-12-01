@@ -45,6 +45,7 @@ async function runAgent({ chat, system, task, history = [], dispatch, tools, max
   for (let step = 0; step < maxSteps; step++) {
     if (signal?.aborted) throw abortErr();
     const r = await chat(messages, tools, signal);
+    if (r.usage) onEvent({ t: 'usage', ...r.usage });
     if (r.thinking) onEvent({ t: 'thinking', text: r.thinking });
     if (!r.text && (!r.tool_calls || !r.tool_calls.length)) {
       // The model thought but gave no answer and called no tool. Nudge it once instead of ending on nothing.
@@ -62,7 +63,7 @@ async function runAgent({ chat, system, task, history = [], dispatch, tools, max
       for (const c of r.tool_calls) {
         if (signal?.aborted) throw abortErr();
         onEvent({ t: 'call', callId: c.id, name: c.name, args: c.arguments });
-        const result = await dispatch(c);
+        const result = await dispatch(c, { signal });
         onEvent({ t: 'result', callId: c.id, name: c.name, ok: result.ok, error: result.error });
         const { image, ...plain } = result;
         messages.push({ role: 'tool', tool_call_id: c.id, name: c.name, content: JSON.stringify(plain), ...(image ? { images: [image] } : {}) });

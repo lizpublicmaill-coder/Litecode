@@ -1,39 +1,19 @@
 {
   "name": "litecode",
   "version": "1.0.0",
-  "description": "LiteCode",
-  "main": "main.js",
+  "description": "LiteCode: AI coding agent for your terminal",
+  "main": "cli/litecode.js",
   "scripts": {
-    "start": "electron .",
-    "cli": "node cli.js",
-    "build": "electron-builder --win portable --publish never",
-    "mobile:prep": "node scripts/prep-mobile.js",
+    "start": "node cli/litecode.js",
+    "cli": "node cli/litecode.js",
+    "build": "pkg cli/litecode.js --targets node22-win-x64 --output dist/litecode.exe --compress GZip",
     "test": "node --test"
   },
   "devDependencies": {
-    "electron": "^33.0.0",
-    "electron-builder": "^25.0.0",
-    "@capacitor/core": "^6.2.0",
-    "@capacitor/cli": "^6.2.0",
-    "@capacitor/android": "^6.2.0"
+    "@yao-pkg/pkg": "^6.5.0",
+    "rcedit": "^4.0.1"
   },
-  "build": {
-    "appId": "com.litecode.app",
-    "productName": "LiteCode",
-    "compression": "maximum",
-    "files": [
-      "main.js",
-      "preload.js",
-      "index.html",
-      "agent/**/*",
-      "assets/**/*"
-    ],
-    "win": {
-      "target": "portable",
-      "icon": "build/icon.ico"
-    },
-    "electronLanguages": [
-      "en-US"
-    ]
+  "bin": {
+    "litecode": "cli/litecode.js"
   }
 }
