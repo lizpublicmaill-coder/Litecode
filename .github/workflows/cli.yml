@@ -12,8 +12,6 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
-    env:
-      HAS_CERT: ${{ secrets.WINDOWS_CERT_BASE64 != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -22,49 +20,24 @@ jobs:
       - run: npm install
       - run: npm test
         continue-on-error: true
-      - name: Tell the app which GitHub repo to check for updates
-        run: npm pkg set repository.url="https://github.com/${{ github.repository }}"
       - run: npm run build
       - name: Set the icon (kept only if the exe still runs)
         shell: pwsh
         continue-on-error: true
         run: |
           Copy-Item dist/litecode.exe dist/litecode-plain.exe
-          Copy-Item dist/litecode-cli.exe dist/litecode-cli-plain.exe
           node scripts/set-icon.js
-          $a = (Start-Process -FilePath dist/litecode.exe -ArgumentList '--version' -Wait -PassThru).ExitCode
-          dist/litecode-cli.exe --version
-          if ($a -ne 0 -or $LASTEXITCODE -ne 0) { Copy-Item dist/litecode-plain.exe dist/litecode.exe -Force; Copy-Item dist/litecode-cli-plain.exe dist/litecode-cli.exe -Force; Write-Host "Icon step broke an exe; using the plain ones" }
-      - name: Sign the exes (only when a certificate secret is set)
-        if: env.HAS_CERT == 'true'
-        shell: pwsh
-        env:
-          CERT_B64: ${{ secrets.WINDOWS_CERT_BASE64 }}
-          CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
-        run: pwsh scripts/sign.ps1
+          dist/litecode.exe --version
+          if ($LASTEXITCODE -ne 0) { Copy-Item dist/litecode-plain.exe dist/litecode.exe -Force; Write-Host "Icon step broke the exe; using the plain one" }
       - name: Final check
         shell: pwsh
-        run: |
-          dist/litecode-cli.exe --version
-          $a = (Start-Process -FilePath dist/litecode.exe -ArgumentList '--version' -Wait -PassThru).ExitCode
-          if ($a -ne 0) { throw "litecode.exe exited with $a" }
-      - name: Checksums
-        shell: pwsh
-        run: |
-          Get-FileHash dist/litecode.exe, dist/litecode-cli.exe -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } | Set-Content dist/SHA256SUMS.txt
-          Get-Content dist/SHA256SUMS.txt
+        run: dist/litecode.exe --version
       - uses: actions/upload-artifact@v4
         with:
-          name: litecode-windows
-          path: |
-            dist/litecode.exe
-            dist/litecode-cli.exe
-            dist/SHA256SUMS.txt
+          name: litecode-terminal
+          path: dist/litecode.exe
       - name: Publish release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: |
-            dist/litecode.exe
-            dist/litecode-cli.exe
-            dist/SHA256SUMS.txt
+          files: dist/litecode.exe
