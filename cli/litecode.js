@@ -58,10 +58,38 @@ async function main(argv) {
   const pIdx = args.findIndex(a => a === '-p' || a === '--print');
   const oneShot = pIdx >= 0 ? args[pIdx + 1] : null;
   const yes = args.includes('-y');
-  const dirArg = args.find((a, i) => !a.startsWith('-') && !(pIdx >= 0 && i === pIdx + 1));
+  const dirArg = args.find((a, i) => !a.startsWith('-') && !(pIdx >= 0 && i === pIdx + 1) && !['--port', '--label'].includes(args[i - 1]));
   let root;
   try { root = fs.realpathSync(path.resolve(dirArg || process.cwd())); if (!fs.statSync(root).isDirectory()) throw 0; }
   catch { console.error('Not a folder: ' + (dirArg || process.cwd())); process.exitCode = 1; return; }
+
+  // Server side of "build on a server": started by the desktop app over SSH. Reads {token, config?} from stdin,
+  // serves on 127.0.0.1 only (the app reaches it through the SSH tunnel) and quits when the SSH session ends.
+  if (args.includes('--remote')) {
+    const { startServer } = require('./serve');
+    const val = f => { const i = args.indexOf(f); return i >= 0 ? args[i + 1] : null; };
+    const first = await new Promise(res => { let b = ''; process.stdin.setEncoding('utf8'); const on = d => { b += d; const i = b.indexOf('\n'); if (i >= 0) { process.stdin.off('data', on); res(b.slice(0, i)); } }; process.stdin.on('data', on); process.stdin.on('end', () => res('')); });
+    let init = {}; try { init = JSON.parse(first); } catch {}
+    if (!/^[a-f0-9]{32,}$/.test(String(init.token || ''))) { console.error('Missing token'); process.exit(2); }
+    if (init.config && typeof init.config === 'object' && !(cfgMod.load().providers || []).length) { const c = cfgMod.load(); if (Array.isArray(init.config.providers)) { c.providers = init.config.providers; c.active = Number(init.config.active) || 0; cfgMod.save(c); } }
+    const port = parseInt(val('--port'), 10) || 0;
+    const h = await startServer({ root, token: init.token, port, autoQuit: false, remoteLabel: val('--label') || '', onQuit: () => process.exit(0) });
+    process.stdin.on('end', () => process.exit(0)); process.stdin.on('close', () => process.exit(0)); process.stdin.resume();
+    process.on('SIGTERM', () => process.exit(0)); process.on('SIGHUP', () => process.exit(0));
+    console.log('LITECODE_READY ' + h.port);
+    return;
+  }
+
+  // Headless: the same agent and API with no window, for scripts, other tools or a remote machine. 127.0.0.1 only.
+  // Call it with `Authorization: Bearer <token>` (or the cookie) and, for POSTs, the header `x-lc: 1`.
+  if (args.includes('--serve')) {
+    const { startServer } = require('./serve');
+    const pi = args.indexOf('--port'), port = pi >= 0 ? parseInt(args[pi + 1], 10) || 0 : 0;
+    const token = /^[a-f0-9]{32,}$/.test(process.env.LITECODE_TOKEN || '') ? process.env.LITECODE_TOKEN : undefined;
+    const h = await startServer({ root, port, token, autoQuit: false, onQuit: () => process.exit(0) });
+    console.log(`LiteCode is serving on http://127.0.0.1:${h.port}\nToken: ${h.token}\nOpen in a browser: ${h.url}`);
+    return;
+  }
 
   // Default: the app window. --tui (or --plain, or -p) keeps everything in the terminal.
   if (!oneShot && !args.includes('--tui') && !args.includes('--plain')) {

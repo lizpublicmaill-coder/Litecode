@@ -21,20 +21,36 @@ A lightweight AI coding agent as a real desktop app. One `litecode.exe`: double-
 - **Retry / Edit prompt / Copy** under the last answer; **chat search** in the sidebar (Ctrl+K); **spend limit** per chat in Settings → General; **shortcuts** list on Ctrl+/; an **update notice** when a newer GitHub release exists (Settings → General to turn off).
 - **Also**: `/undo` agent file changes, `/compact` long chats, `/export` to Markdown, `@file` mentions, `AGENTS.md` project instructions, light/dark themes with accent colours, computer control on Windows (off by default).
 
-## How it works (and why there is no Electron)
+## How it works
 
-`litecode.exe` starts a small server that only listens on `127.0.0.1` and opens its UI in an app-style window of Microsoft Edge (or Chrome/Brave), which Windows already has. Closing the window quits the app. The server needs a secret that only the window knows, so other programs and web pages cannot drive it.
+LiteCode is a normal desktop app (Electron): its own window, taskbar icon and installer, no browser involved. Inside the app the agent talks to a private server that only listens on `127.0.0.1` and needs a secret that only the app window knows, so other programs and web pages cannot drive it.
+
+- **Preview**: the monitor button in the top bar (Ctrl+Shift+V) shows your website next to the chat. It serves the HTML files in your folder, or any dev server you start (type a port such as 5173; hot reload works). Desktop / tablet / phone sizes, auto-reload after the agent finishes. The previewed page runs on its own isolated address and cannot reach LiteCode.
+- **Servers** (sidebar → Servers): work on a Linux/macOS server over SSH, like a cloud workspace. LiteCode copies itself to the server, starts there, and opens a second window through an SSH tunnel; the agent edits files and runs builds on the server. Needs Node.js 18+ on the server and key-based SSH login (no passwords).
+
+## Power features
+
+- **Tidy and check edits**: after the agent writes a file, LiteCode runs your project's formatter if installed (Prettier with a config, gofmt, ruff, rustfmt) and checks for errors (JS/JSON syntax, Python syntax, TypeScript with the project's own `tsc`). Problems go straight back to the agent so it fixes them. This is a quick check, not a full language server. Turn it off in Settings → General.
+- **Undo / redo**: `/undo` and `/redo` for the agent's file changes.
+- **Your own slash commands**: put `review.md` in `<project>/.litecode/commands/` (or in LiteCode's data folder `commands/` for all projects). `/review src/a.js` sends the file's text, with `$ARGUMENTS` replaced. An optional `description:` line sits between `---` lines at the top.
+- **Your own agents**: `<project>/.litecode/agents/reviewer.md` (same format, plus `mode: readonly` or `mode: general`). The main agent can hand jobs to it.
+- **Hooks**: in `config.json` in LiteCode's data folder, `"hooks": { "afterEdit": "prettier --write \"$LITECODE_FILE\"", "onFinish": "notify-send done" }`. Commands run with `LITECODE_FILE`, `LITECODE_REL` and `LITECODE_ROOT` set. Hooks are read only from that global file, never from a project folder, so opening someone else's repo cannot run code.
+- **Two chats at once**: menu → New window (Ctrl+Shift+N) or `/window` opens an independent window with its own chat and its own running task.
+- **Share a chat**: `/share` saves the chat as a single web page file you can send (secrets are masked). It does not upload anything.
+- **Headless mode**: `litecode --serve [folder] [--port N]` runs the agent with no window, on 127.0.0.1 only, and prints a token. Call the JSON API with `Authorization: Bearer <token>` and `x-lc: 1` on POSTs (see `cli/serve.js` for the calls).
+- **More providers**: presets for DeepSeek, Mistral, xAI, Together, Fireworks, Cerebras, Moonshot (Kimi) and LM Studio, plus Custom for anything OpenAI-compatible.
+- **GitHub agent**: `examples/litecode-github-agent.yml` lets people with write access comment `/litecode …` on an issue to get a pull request. Not tested against a live repo.
 
 ## Files you get from the build
 
-- `litecode.exe`: the app window (double-click).
-- `litecode-cli.exe`: the same agent in a terminal (`litecode-cli`, or `litecode --tui` from source).
+- **Build LiteCode app** workflow (`desktop.yml`): `LiteCode-<version>-x64.exe` (installer with Start menu and desktop shortcut) and `LiteCode-<version>-portable.exe`.
+- **Build terminal exe** workflow (`cli.yml`): `litecode-cli.exe`, the same agent in a terminal (`litecode --tui` from source).
 
 ## Use
 
 ```
-litecode.exe                 # app window, last folder (or pick one in the app)
-litecode.exe C:\my\project   # open a specific folder
+LiteCode.exe                 # app window, last folder (or pick one in the app)
+LiteCode.exe C:\my\project   # open a specific folder
 litecode-cli.exe -p "fix the failing test" -y   # one task in a terminal, then exit
 ```
 
@@ -42,7 +58,7 @@ First run asks where to keep data, then helps you add a provider (key stored on 
 
 ## Build
 
-Push to GitHub: the **Build terminal exe** workflow (Windows runner) produces both exes under Actions → Artifacts (and as release files when you push a `v*` tag). Locally: `npm install && npm test`, then `npm run build` (Node 22) or just `npm start` to run from source.
+Push to GitHub: the **Build LiteCode app** workflow (Windows runner) produces the installer and portable app under Actions → Artifacts (and as release files when you push a `v*` tag). Locally: `npm install && npm test`, then `npm run dist:desktop` (app) or `npm run build` (terminal exe), or `npm run desktop` / `npm start` to run from source.
 
 See `WINDOWS-TEST.md` for a checklist to run on Windows.
 

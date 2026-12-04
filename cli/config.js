@@ -28,13 +28,21 @@ const PRESETS = {
   openrouter: { name: 'OpenRouter', type: 'openai',    baseUrl: 'https://openrouter.ai/api/v1', model: 'anthropic/claude-sonnet-4.5' },
   groq:       { name: 'Groq',       type: 'openai',    baseUrl: 'https://api.groq.com/openai/v1', model: 'llama-3.3-70b-versatile' },
   ollama:     { name: 'Ollama',     type: 'openai',    baseUrl: 'http://localhost:11434/v1', model: 'qwen2.5-coder' },
+  deepseek:   { name: 'DeepSeek',   type: 'openai',    baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-chat' },
+  mistral:    { name: 'Mistral',    type: 'openai',    baseUrl: 'https://api.mistral.ai/v1', model: 'codestral-latest' },
+  xai:        { name: 'xAI',        type: 'openai',    baseUrl: 'https://api.x.ai/v1', model: 'grok-4' },
+  together:   { name: 'Together',   type: 'openai',    baseUrl: 'https://api.together.xyz/v1', model: 'Qwen/Qwen2.5-Coder-32B-Instruct' },
+  fireworks:  { name: 'Fireworks',  type: 'openai',    baseUrl: 'https://api.fireworks.ai/inference/v1', model: 'accounts/fireworks/models/qwen2p5-coder-32b-instruct' },
+  cerebras:   { name: 'Cerebras',   type: 'openai',    baseUrl: 'https://api.cerebras.ai/v1', model: 'qwen-3-coder-480b' },
+  moonshot:   { name: 'Moonshot (Kimi)', type: 'openai', baseUrl: 'https://api.moonshot.ai/v1', model: 'kimi-k2-0905-preview' },
+  lmstudio:   { name: 'LM Studio',  type: 'openai',    baseUrl: 'http://localhost:1234/v1', model: '' },
   custom:     { name: 'Custom',     type: 'openai',    baseUrl: '', model: '' },
 };
-const ENV_KEYS = { openai: 'OPENAI_API_KEY', anthropic: 'ANTHROPIC_API_KEY', gemini: 'GEMINI_API_KEY', openrouter: 'OPENROUTER_API_KEY', groq: 'GROQ_API_KEY' };
+const ENV_KEYS = { openai: 'OPENAI_API_KEY', anthropic: 'ANTHROPIC_API_KEY', gemini: 'GEMINI_API_KEY', openrouter: 'OPENROUTER_API_KEY', groq: 'GROQ_API_KEY', deepseek: 'DEEPSEEK_API_KEY', mistral: 'MISTRAL_API_KEY', xai: 'XAI_API_KEY', together: 'TOGETHER_API_KEY', fireworks: 'FIREWORKS_API_KEY', cerebras: 'CEREBRAS_API_KEY', moonshot: 'MOONSHOT_API_KEY' };
 
 const GITHUB = (token) => ({ name: 'GitHub', type: 'http', url: 'https://api.githubcopilot.com/mcp/', headers: { Authorization: 'Bearer ' + token }, ask: true, enabled: true });
 
-const defaults = () => ({ providers: [], active: 0, mode: 'agent', effort: 'auto', autoApprove: false, mcp: [], theme: 'purple', appearance: 'dark', accent: 'purple', recent: [], limit: { cost: 0, tokens: 0 }, checkUpdates: true, rules: [], autoCompact: true, autoCheckpoint: true, view: 'full', sidebar: true, desktop: 'off', ext: { skillsOff: [], plugins: {} } });
+const defaults = () => ({ providers: [], servers: [], active: 0, mode: 'agent', effort: 'auto', autoApprove: false, mcp: [], theme: 'purple', appearance: 'dark', accent: 'purple', recent: [], limit: { cost: 0, tokens: 0 }, checkUpdates: true, rules: [], autoCompact: true, autoCheckpoint: true, view: 'full', sidebar: true, desktop: 'off', ext: { skillsOff: [], plugins: {} } });
 
 function load() {
   try { return { ...defaults(), ...JSON.parse(fs.readFileSync(file(), 'utf8')) }; } catch { return defaults(); }

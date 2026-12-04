@@ -1,0 +1,43 @@
+# Optional: let LiteCode work on issues and pull requests. Copy this file to .github/workflows/ in the project you want help with.
+# Comment "/litecode <what to do>" on an issue or PR and it opens a pull request with the result.
+# Setup: add a repository secret ANTHROPIC_API_KEY (or OPENAI_API_KEY), and set LITECODE_REPO below to the GitHub repo that holds LiteCode.
+# NOT tested against a live GitHub repo. Only people with write access can trigger it, because it runs with edits and commands approved.
+name: LiteCode agent
+on:
+  issue_comment:
+    types: [created]
+permissions:
+  contents: write
+  pull-requests: write
+env:
+  LITECODE_REPO: your-name/litecode
+jobs:
+  run:
+    if: startsWith(github.event.comment.body, '/litecode ') && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ env.LITECODE_REPO }}
+          path: .litecode-app
+          token: ${{ secrets.LITECODE_REPO_TOKEN || github.token }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run LiteCode
+        env:
+          TASK: ${{ github.event.comment.body }}        # passed through an environment variable, never pasted into the shell
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          LITECODE_HOME: ${{ runner.temp }}/litecode-data
+        run: |
+          mkdir -p "$LITECODE_HOME"
+          node .litecode-app/cli/litecode.js . --tui -y -p "${TASK#/litecode }"
+          rm -rf .litecode-app
+      - uses: peter-evans/create-pull-request@v6
+        with:
+          branch: litecode/issue-${{ github.event.issue.number }}
+          title: "LiteCode: ${{ github.event.issue.title }}"
+          body: "Requested by @${{ github.event.comment.user.login }} in #${{ github.event.issue.number }}."
+          commit-message: "LiteCode changes for #${{ github.event.issue.number }}"

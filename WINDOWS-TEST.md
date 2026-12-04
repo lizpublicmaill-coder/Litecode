@@ -32,3 +32,18 @@ LiteCode was developed and tested on Linux. Please run through this once on Wind
 21. Ask it to run `ping -n 20 127.0.0.1` (or any slow command): output streams in, "Stop command" ends only that command.
 22. While it is working, type another message and press Enter: it shows as "Queued" and runs after. Right-click-free chat menu: hover a chat → ⋯ → Rename / Pin / Fork.
 23. Set a provider's Context window to 8000 and have a long chat: a "Compacted automatically" line appears instead of an error.
+
+## New in this version (part 3: real app, preview, servers)
+
+24. Run the installer `LiteCode-…-x64.exe` (Actions → LiteCode-app). LiteCode appears in the Start menu and on the desktop with the code-brackets icon, and opens in its own window (no browser, no address bar).
+25. Ask: "make a simple landing page in index.html". Click the monitor button (top right): the page shows beside the chat. Try the phone/tablet sizes and the reload button.
+26. Start a dev server in a terminal (`npm create vite@latest`, `npm run dev`), type `5173` in the preview address box and press Enter. Edit a file: it hot-reloads.
+27. Sidebar → Servers → Add a server (needs a Linux server with Node 18+ and your SSH key). Connect: a second window opens with a green server tag; files there are on the server. Disconnect / close the window ends it.
+
+## New in this version (part 4)
+
+28. Ask the agent to write a JS file with a syntax error: it should notice and fix it in the same task. Settings → General → "Tidy and check edited files" turns this off.
+29. After an edit, type `/undo` then `/redo`: the change goes away and comes back.
+30. Create `.litecode/commands/hello.md` in your project with the text `Say hello to $ARGUMENTS`; type `/hel` in the chat: `/hello` appears; `/hello Sam` sends the message.
+31. Menu → New window (Ctrl+Shift+N): a second window; start a task in each and both run at the same time.
+32. `/share` creates a `.html` file in your folder; open it in a browser.

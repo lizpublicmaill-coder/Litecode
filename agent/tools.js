@@ -350,7 +350,8 @@ function createDispatcher(opts = {}) {
       resolveInside(rootReal, filePath); // re-verify after creating directories
       if (opts.onChange) { try { opts.onChange({ path: rel, abs, before: existed ? fs.readFileSync(abs) : null }); } catch {} }
       fs.writeFileSync(abs, content, 'utf8');
-      return { ok: true, path: rel, created: !existed, bytes };
+      const checks = opts.afterEdit ? await opts.afterEdit({ abs, rel }) : '';
+      return { ok: true, path: rel, created: !existed, bytes, ...(checks ? { checks } : {}) };
     },
 
     async edit({ filePath, oldString, newString, replaceAll = false }) {
@@ -374,7 +375,8 @@ function createDispatcher(opts = {}) {
       if (!ok) throw new ToolError('The user denied this edit. Nothing was changed.');
       if (opts.onChange) { try { opts.onChange({ path: rel, abs, before: fs.readFileSync(abs) }); } catch {} }
       fs.writeFileSync(abs, text.split(from).join(to), 'utf8');
-      return { ok: true, path: rel, replacements: count };
+      const checks = opts.afterEdit ? await opts.afterEdit({ abs, rel }) : '';
+      return { ok: true, path: rel, replacements: count, ...(checks ? { checks } : {}) };
     },
 
     async glob({ pattern, path: p = '.' }) {

@@ -267,3 +267,38 @@ details.line.live { color: var(--text); } details.line.live .thought { max-heigh
 .callwrap.live .out, .callwrap.open .out { display: block; } .call.has-out { cursor: pointer; } .call.has-out .lb::after { content: " ▾"; opacity: .5; }
 .killbtn { margin-left: auto; flex: none; padding: 1px 9px; border-radius: 999px; font-size: 12px; color: var(--err); border: 1px solid color-mix(in srgb, var(--err) 45%, var(--border)); } .killbtn:hover { background: color-mix(in srgb, var(--err) 14%, transparent); }
 .limits select { flex: none; width: 150px; }
+
+/* website preview */
+#app.pv { grid-template-columns: 260px minmax(360px, 1fr) minmax(320px, 46%); }
+#app.pv.nosb { grid-template-columns: 0 minmax(360px, 1fr) minmax(320px, 46%); }
+#app.pv header { grid-column: 1 / -1; }
+#preview { grid-column: 3; grid-row: 2; display: flex; flex-direction: column; min-width: 0; min-height: 0; border-left: 1px solid var(--border); background: var(--bg2, var(--bg)); }
+#preview[hidden] { display: none; }
+.pvbar { display: flex; align-items: center; gap: 6px; padding: 8px; border-bottom: 1px solid var(--border); }
+.pvbar input { flex: 1; min-width: 0; height: 30px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: inherit; font: 12.5px var(--mono, ui-monospace, monospace); }
+.pvdev { display: flex; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: 8px; }
+.pvdev button { width: 28px; height: 24px; border: 0; border-radius: 6px; background: transparent; color: var(--muted, inherit); cursor: pointer; display: grid; place-items: center; }
+.pvdev button svg { width: 15px; height: 15px; }
+.pvdev button.on { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); }
+.pvbody { flex: 1; min-height: 0; overflow: auto; display: flex; justify-content: center; align-items: stretch; padding: 0; background: repeating-conic-gradient(color-mix(in srgb, var(--border) 40%, transparent) 0 25%, transparent 0 50%) 0 0 / 16px 16px; }
+.pvbody iframe { border: 0; background: #fff; width: 100%; max-width: 100%; height: 100%; box-shadow: 0 0 0 1px var(--border); transition: width .2s; }
+.pvempty { margin: auto; max-width: 280px; text-align: center; color: var(--muted, inherit); font-size: 13.5px; line-height: 1.5; padding: 24px; }
+.pvempty b { display: block; color: inherit; margin-bottom: 6px; font-size: 15px; }
+.pvempty .btn { margin: 4px 3px 0; }
+#btn-preview.on { color: var(--accent); }
+#btn-preview.hint::after { content: ''; position: absolute; top: 6px; right: 6px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent); }
+#btn-preview { position: relative; }
+@media (max-width: 900px) { #app.pv { grid-template-columns: 0 1fr 0; } #preview { position: fixed; inset: 44px 0 0 0; z-index: 25; } }
+
+/* servers */
+.srvrow { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; margin: 6px 0; }
+.srvinfo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.srvhost { font: 12px var(--mono, ui-monospace, monospace); color: var(--muted, inherit); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.srvstate { font-size: 12px; color: var(--muted, inherit); max-width: 170px; text-align: right; }
+.srvstate.ok { color: #4ade80; } .srvstate.bad { color: #f87171; }
+.srverr { margin: -2px 0 8px; padding: 8px 12px; border-radius: 8px; background: color-mix(in srgb, #f87171 12%, transparent); font-size: 13px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.srverr[hidden] { display: none; }
+.fld { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; font-size: 13px; } .fld small { color: var(--muted, inherit); }
+.fld input { height: 34px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: inherit; font: inherit; }
+.chk { display: flex; gap: 8px; align-items: center; margin: 10px 0 2px; font-size: 13px; }
+.remtag { margin-left: 8px; padding: 1px 8px; border-radius: 99px; font-size: 11.5px; background: color-mix(in srgb, #4ade80 18%, transparent); color: #4ade80; }

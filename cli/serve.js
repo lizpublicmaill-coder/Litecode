@@ -16,6 +16,8 @@ const { makeChat, listModels } = require('../agent/models');
 const { runAgent, buildSystemPrompt } = require('../agent/loop');
 const { ToolError } = require('../agent/workspace');
 const { redact } = require('../agent/redact');
+const checks = require('../agent/checks');
+const custom = require('./custom');
 const { openServers } = require('../agent/mcp');
 
 const VERSION = require('../package.json').version;
@@ -24,15 +26,22 @@ const UI_DIR = path.join(__dirname, '..', 'ui');
 const STATIC = { '/': ['index.html', 'text/html; charset=utf-8'], '/app.css': ['app.css', 'text/css; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/icon.png': ['icon.png', 'image/png'] };
 const err = (code, message) => Object.assign(new Error(message), { code });
 
-function startServer({ root, token = crypto.randomBytes(24).toString('hex'), port = 0, autoQuit = true, onQuit = () => {} } = {}) {
+function startServer({ root, token = crypto.randomBytes(24).toString('hex'), port = 0, autoQuit = true, onQuit = () => {}, remoteLabel = '', onRemote = null, onNewWindow = null } = {}) {
   const S = {
     root, cfg: cfgMod.load(), chatId: store.newId(), history: [], items: [], tokens: { in: 0, out: 0, cost: 0 },
-    run: null, lastIn: 0, queue: [], meta: { title: null, pinned: false }, qseq: 0, pending: new Map(), undo: [], clients: new Set(), autoApprove: false, seq: 0, firstRun: cfgMod.needsDataFolder(),
+    run: null, redo: [], lastIn: 0, queue: [], meta: { title: null, pinned: false }, qseq: 0, pending: new Map(), undo: [], clients: new Set(), autoApprove: false, seq: 0, firstRun: cfgMod.needsDataFolder(),
   };
   S.cfg.ext = { skillsOff: [], plugins: {}, ...(S.cfg.ext || {}) };
   S.cp = createCheckpoints(S.root);
   S.cfg.recent = Array.isArray(S.cfg.recent) ? S.cfg.recent : [];
   const save = () => cfgMod.save(S.cfg);
+  // Hooks come from the global config only (never from a project folder), so opening a stranger's repo cannot run code.
+  const hookList = name => { const h = (S.cfg.hooks || {})[name]; return (Array.isArray(h) ? h : h ? [h] : []).map(String).filter(Boolean).slice(0, 5); };
+  const runHooks = (name, env) => { for (const cmd of hookList(name)) { try { const c = spawn(cmd, { shell: true, cwd: S.root, windowsHide: true, stdio: 'ignore', env: { ...process.env, LITECODE_ROOT: S.root, ...env } }); const t = setTimeout(() => { try { c.kill(); } catch {} }, 60000); c.on('exit', () => clearTimeout(t)); c.on('error', () => clearTimeout(t)); } catch {} } };
+  const afterEditHook = async ({ abs, rel }) => {
+    const note = await checks.afterEdit({ root: S.root, abs, rel, format: S.cfg.autoFormat !== false, checks: S.cfg.autoChecks !== false });
+    runHooks('afterEdit', { LITECODE_FILE: abs, LITECODE_REL: rel }); return note;
+  };
   const skillsDir = () => path.join(cfgMod.home(), 'skills');
   const pluginsDir = () => path.join(cfgMod.home(), 'plugins');
 
@@ -46,7 +55,7 @@ function startServer({ root, token = crypto.randomBytes(24).toString('hex'), por
   });
   const chats = () => store.list();
   const snapshot = () => ({
-    version: VERSION, platform: process.platform, home: cfgMod.home(), root: S.root, rootName: path.basename(S.root) || S.root,
+    version: VERSION, commands: custom.loadCommands(S.root).map(c => ({ name: c.name, description: c.description, body: c.body })), remote: remoteLabel || '', platform: process.platform, home: cfgMod.home(), root: S.root, rootName: path.basename(S.root) || S.root,
     cfg: publicCfg(), firstRun: S.firstRun, chatId: S.chatId, items: S.items, tokens: S.tokens, chats: chats(), queue: queueView(), running: !!S.run,
     presets: Object.keys(cfgMod.PRESETS).map(k => ({ key: k, ...cfgMod.PRESETS[k] })), connectorPresets: Object.entries(cfgMod.CONNECTOR_PRESETS).map(([label, p]) => ({ label, name: p.name, type: p.type, hint: p.hint })),
   });
@@ -57,7 +66,7 @@ function startServer({ root, token = crypto.randomBytes(24).toString('hex'), por
   const setTokens = () => emit({ t: 'tokens', tokens: S.tokens });
   const persist = () => { try { store.save({ id: S.chatId, title: S.meta.title || store.titleOf(S.history), customTitle: !!S.meta.title, pinned: !!S.meta.pinned, history: S.history, items: S.items, tokens: S.tokens }); } catch {} emit({ t: 'chats', chats: chats() }); };
   const sendCfg = () => emit({ t: 'cfg', cfg: publicCfg() });
-  const resetChat = () => { S.chatId = store.newId(); S.history = []; S.items = []; S.tokens = { in: 0, out: 0, cost: 0 }; S.undo = []; S.lastIn = 0; S.meta = { title: null, pinned: false }; S.queue = []; emit({ t: 'queue', queue: [] }); emit({ t: 'chat', chatId: S.chatId, items: S.items, tokens: S.tokens }); emit({ t: 'chats', chats: chats() }); };
+  const resetChat = () => { S.chatId = store.newId(); S.history = []; S.items = []; S.tokens = { in: 0, out: 0, cost: 0 }; S.undo = []; S.redo = []; S.lastIn = 0; S.meta = { title: null, pinned: false }; S.queue = []; emit({ t: 'queue', queue: [] }); emit({ t: 'chat', chatId: S.chatId, items: S.items, tokens: S.tokens }); emit({ t: 'chats', chats: chats() }); };
 
   /* ------------------------------- the agent ------------------------------- */
   const readNotes = () => { try { const f = path.join(S.root, 'AGENTS.md'); if (fs.lstatSync(f).isSymbolicLink() || fs.statSync(f).size > 200000) return ''; return fs.readFileSync(f, 'utf8').slice(0, 8000).trim(); } catch { return ''; } };
@@ -231,18 +240,21 @@ function startServer({ root, token = crypto.randomBytes(24).toString('hex'), por
     };
 
     let ext = { tools: [], skills: [], errors: [], mcpServers: [], close() {} }, chat = null;
+    const agentDefs = custom.loadAgents(S.root);
     const taskTool = {
       name: 'task', readOnly: true, auto: true,
-      description: 'Delegate a focused job to a sub-agent that works in a fresh context and returns a written report. kind "explore" (default) is read-only; kind "general" can also edit files and run commands with the same user approvals. The sub-agent cannot see this conversation, so `prompt` must be self-contained.',
-      parameters: { type: 'object', properties: { description: { type: 'string', description: 'Short title (3-6 words) shown to the user.' }, prompt: { type: 'string', description: 'Complete, self-contained instructions, including what to report back.' }, kind: { type: 'string', enum: ['explore', 'general'] } }, required: ['description', 'prompt'] },
-      run: async ({ description, prompt, kind }) => {
+      description: 'Delegate a focused job to a sub-agent that works in a fresh context and returns a written report. kind "explore" (default) is read-only; kind "general" can also edit files and run commands with the same user approvals. The sub-agent cannot see this conversation, so `prompt` must be self-contained.' + (agentDefs.length ? ' Custom agents (set `agent` to use one instead of `kind`): ' + agentDefs.map(a => `${a.name}${a.description ? ' - ' + a.description : ''}`).join('; ') + '.' : ''),
+      parameters: { type: 'object', properties: { ...(agentDefs.length ? { agent: { type: 'string', enum: agentDefs.map(a => a.name) } } : {}), description: { type: 'string', description: 'Short title (3-6 words) shown to the user.' }, prompt: { type: 'string', description: 'Complete, self-contained instructions, including what to report back.' }, kind: { type: 'string', enum: ['explore', 'general'] } }, required: ['description', 'prompt'] },
+      run: async ({ description, prompt, kind, agent }) => {
+        const def = agent ? agentDefs.find(a => a.name === String(agent).toLowerCase()) : null;
+        if (def) kind = def.mode;
         if (typeof description !== 'string' || !description.trim() || typeof prompt !== 'string' || !prompt.trim()) throw new ToolError('description and prompt are required');
         const readonlyOnly = S.cfg.mode === 'plan' || kind !== 'general';
-        const item = addItem({ kind: 'subagent', title: description.trim().slice(0, 80), agent: readonlyOnly ? 'explore' : 'general', status: 'run', calls: [], result: '' });
-        const sd = createDispatcher({ root: S.root, mode: readonlyOnly ? 'readonly' : 'normal', autoApprove: false, desktop: 'off', confirm: req => confirm({ ...req, summary: '[sub-agent] ' + req.summary }), log, onOutput: liveOut, onProcess: (id, stop) => procs.set(id, stop), extraTools: readonlyOnly ? [] : ext.tools, onChange: ch => { S.undo.push(ch); if (S.undo.length > 100) S.undo.shift(); } });
+        const item = addItem({ kind: 'subagent', title: description.trim().slice(0, 80), agent: def ? def.name : readonlyOnly ? 'explore' : 'general', status: 'run', calls: [], result: '' });
+        const sd = createDispatcher({ root: S.root, mode: readonlyOnly ? 'readonly' : 'normal', autoApprove: false, desktop: 'off', confirm: req => confirm({ ...req, summary: '[sub-agent] ' + req.summary }), log, onOutput: liveOut, onProcess: (id, stop) => procs.set(id, stop), extraTools: readonlyOnly ? [] : ext.tools, onChange: ch => { S.undo.push(ch); S.redo = []; if (S.undo.length > 100) S.undo.shift(); }, afterEdit: afterEditHook });
         try {
           const o = await runAgent({
-            chat, system: buildSystemPrompt({ workspaceName: path.basename(sd.root), mode: readonlyOnly ? 'readonly' : 'normal', sub: true, projectNotes: readNotes() }),
+            chat, system: buildSystemPrompt({ workspaceName: path.basename(sd.root), mode: readonlyOnly ? 'readonly' : 'normal', sub: true, projectNotes: readNotes() + (def ? '\n\nYou are acting as the custom agent "' + def.name + '". Follow these instructions:\n' + def.body : '') }),
             task: String(prompt).slice(0, 20000), dispatch: sd.dispatch, tools: sd.tools, signal: ac.signal, maxSteps: 25,
             onEvent: ev => {
               if (ev.t === 'usage') return addUsage(provider, ev);
@@ -279,7 +291,7 @@ function startServer({ root, token = crypto.randomBytes(24).toString('hex'), por
         try { ext = await X.buildExtensions({ skillsDir: skillsDir(), pluginsDir: pluginsDir(), state: { mcp: S.cfg.mcp, skillsOff: S.cfg.ext.skillsOff, plugins: S.cfg.ext.plugins }, mode, fetchImpl: fetch }); }
         catch (e) { addItem({ kind: 'notice', text: 'Extensions could not load: ' + e.message }); }
         for (const er of ext.errors) addItem({ kind: 'notice', text: `Connector "${er.server}" is unavailable: ${er.error}` });
-        const d = createDispatcher({ root: S.root, mode, autoApprove: false, desktop: S.cfg.desktop, confirm, log, onOutput: liveOut, onProcess: (id, stop) => procs.set(id, stop), extraTools: [askTool, taskTool, ...ext.tools], onChange: ch => { S.undo.push(ch); if (S.undo.length > 100) S.undo.shift(); } });
+        const d = createDispatcher({ root: S.root, mode, autoApprove: false, desktop: S.cfg.desktop, confirm, log, onOutput: liveOut, onProcess: (id, stop) => procs.set(id, stop), extraTools: [askTool, taskTool, ...ext.tools], onChange: ch => { S.undo.push(ch); S.redo = []; if (S.undo.length > 100) S.undo.shift(); }, afterEdit: afterEditHook });
         const groups = { cur: null };
         const o = await runAgent({
           chat, system: buildSystemPrompt({ workspaceName: path.basename(d.root), mode, desktop: S.cfg.desktop, skills: ext.skills, mcpServers: ext.mcpServers, projectNotes: readNotes(), canDelegate: true }),
@@ -315,6 +327,7 @@ function startServer({ root, token = crypto.randomBytes(24).toString('hex'), por
         for (const k of ['thinking', 'text']) { if (live[k]) settle(k, buf[k]); }   // keep what streamed before a stop or error
         try { ext.close(); } catch {}
         S.run = null; persist(); emit({ t: 'running', running: false });
+        if (!ac.signal.aborted) runHooks('onFinish', {});
         drainQueue(ac.signal.aborted);
       }
     })();
@@ -408,6 +421,25 @@ function startServer({ root, token = crypto.randomBytes(24).toString('hex'), por
     'GET /api/ping': () => ({ ok: true, version: VERSION }),
     'POST /api/send': b => send(b.text, b.files),
     'POST /api/stop': () => { S.queue = []; emit({ t: 'queue', queue: [] }); if (S.run) S.run.ac.abort(); return { ok: true }; },
+    'POST /api/servers': () => { if (!remoteHub) throw err(400, 'Not available on a server.'); return { servers: (S.cfg.servers || []).map(serverView) }; },
+    'POST /api/servers/save': b => {
+      if (!remoteHub) throw err(400, 'Not available on a server.');
+      let v; try { v = require('./remote').validate(b); } catch (e) { throw err(400, e.message); }
+      const list = S.cfg.servers || [], name = String(b.name || '').trim().slice(0, 60) || v.host;
+      const id = b.id && list.some(x => x.id === b.id) ? b.id : 's' + crypto.randomBytes(5).toString('hex');
+      const rec = { id, name, host: v.host, port: v.port, identity: v.identity, folder: v.folder, sendProviders: !!b.sendProviders };
+      S.cfg.servers = list.some(x => x.id === id) ? list.map(x => (x.id === id ? rec : x)) : [...list, rec]; save(); return { server: serverView(rec) };
+    },
+    'POST /api/servers/remove': b => { if (!remoteHub) throw err(400, 'Not available on a server.'); remoteHub.disconnect(String(b.id)); S.cfg.servers = (S.cfg.servers || []).filter(x => x.id !== b.id); save(); return { ok: true }; },
+    'POST /api/servers/connect': b => {
+      if (!remoteHub) throw err(400, 'Not available on a server.');
+      const rec = (S.cfg.servers || []).find(x => x.id === b.id); if (!rec) throw err(404, 'Unknown server.');
+      remoteHub.connect(rec, { trust: !!b.trust }).catch(() => {});   // progress and errors arrive as 'remote' events
+      return { ok: true };
+    },
+    'POST /api/servers/disconnect': b => { if (!remoteHub) throw err(400, 'Not available on a server.'); return { ok: remoteHub.disconnect(String(b.id)) }; },
+    'POST /api/preview/open': b => preview.open({ kind: b.kind === 'port' ? 'port' : 'static', path: b.path, port: b.port }),
+    'POST /api/preview/detect': async () => ({ ports: await preview.detect(), entry: preview.findEntry(S.root) }),
     'POST /api/kill': b => { const stop = procs.get(String(need(b, 'callId'))); if (!stop) throw err(404, 'That command is not running any more.'); stop(); return { ok: true }; },
     'POST /api/queue': b => {
       if (!S.run) return send(b.text, b.files);
@@ -453,6 +485,8 @@ function startServer({ root, token = crypto.randomBytes(24).toString('hex'), por
       if (typeof p.sidebar === 'boolean') c.sidebar = p.sidebar;
       if (typeof p.checkUpdates === 'boolean') c.checkUpdates = p.checkUpdates;
       if (typeof p.autoCheckpoint === 'boolean') c.autoCheckpoint = p.autoCheckpoint;
+      if (typeof p.autoFormat === 'boolean') c.autoFormat = p.autoFormat;
+      if (typeof p.autoChecks === 'boolean') c.autoChecks = p.autoChecks;
       if (typeof p.autoCompact === 'boolean') c.autoCompact = p.autoCompact;
       if (p.limit && typeof p.limit === 'object') c.limit = { cost: Math.min(1e6, Math.max(0, +p.limit.cost || 0)), tokens: Math.min(1e12, Math.max(0, Math.floor(+p.limit.tokens || 0))) };
       if (typeof p.autoApprove === 'boolean') S.autoApprove = p.autoApprove;
@@ -512,16 +546,25 @@ function startServer({ root, token = crypto.randomBytes(24).toString('hex'), por
     'POST /api/chats/open': b => {
       if (S.run) throw err(409, 'Stop the current task first.');
       const c = store.load(need(b, 'id')); if (!c) throw err(404, 'Chat not found');
-      S.chatId = c.id; S.history = c.history; S.items = Array.isArray(c.items) && c.items.length ? c.items : toItems(c.history); S.tokens = c.tokens || { in: 0, out: 0, cost: 0 }; S.undo = []; S.lastIn = 0; S.meta = { title: c.customTitle ? c.title : null, pinned: !!c.pinned }; S.queue = []; emit({ t: 'queue', queue: [] }); S.seq = S.items.length + 1000;
+      S.chatId = c.id; S.history = c.history; S.items = Array.isArray(c.items) && c.items.length ? c.items : toItems(c.history); S.tokens = c.tokens || { in: 0, out: 0, cost: 0 }; S.undo = []; S.redo = []; S.lastIn = 0; S.meta = { title: c.customTitle ? c.title : null, pinned: !!c.pinned }; S.queue = []; emit({ t: 'queue', queue: [] }); S.seq = S.items.length + 1000;
       emit({ t: 'chat', chatId: S.chatId, items: S.items, tokens: S.tokens }); return { ok: true };
     },
     'POST /api/chats/delete': b => { const id = need(b, 'id'); store.remove(id); if (id === S.chatId && !S.run) resetChat(); else emit({ t: 'chats', chats: chats() }); return { ok: true }; },
     'POST /api/undo': () => {
       if (S.run) throw err(409, 'Stop the current task first.');
       const u = S.undo.pop(); if (!u) throw err(400, 'Nothing to undo (only file edits the agent made in this chat).');
+      { let cur = null; try { cur = fs.readFileSync(u.abs); } catch {} S.redo.push({ path: u.path, abs: u.abs, before: u.before, after: cur }); }
       if (u.before === null) { fs.unlinkSync(u.abs); addItem({ kind: 'notice', text: `Undid: removed ${u.path} (created by the agent)` }); }
       else { fs.writeFileSync(u.abs, u.before); addItem({ kind: 'notice', text: `Undid: restored ${u.path}` }); }
       return { ok: true, more: S.undo.length };
+    },
+    'POST /api/new-window': () => { if (!onNewWindow) throw err(400, 'Extra windows are only available in the LiteCode app.'); onNewWindow(S.root); return { ok: true }; },
+    'POST /api/redo': () => {
+      if (S.run) throw err(409, 'Stop the current task first.');
+      const r = S.redo.pop(); if (!r) throw err(400, 'Nothing to redo.');
+      if (r.after === null) { try { fs.unlinkSync(r.abs); } catch {} } else { fs.mkdirSync(path.dirname(r.abs), { recursive: true }); fs.writeFileSync(r.abs, r.after); }
+      S.undo.push({ path: r.path, abs: r.abs, before: r.before }); addItem({ kind: 'notice', text: `Redid: ${r.path}` });
+      return { ok: true, more: S.redo.length };
     },
     'POST /api/rules/add': b => {
       const tool = String(b.tool || ''), value = String(b.value || '').trim();
@@ -603,12 +646,28 @@ function startServer({ root, token = crypto.randomBytes(24).toString('hex'), por
       fs.writeFileSync(f, `# ${store.titleOf(S.history)}\n\n` + S.history.map(m => (m.role === 'user' ? '## You\n\n' : '## LiteCode\n\n') + m.content).join('\n\n') + '\n');
       return { ok: true, path: rel };
     },
+    'POST /api/export-html': () => {
+      if (!S.items.length) throw err(400, 'Nothing to share yet.');
+      const esc = t => String(redact(String(t == null ? '' : t))).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      const rows = S.items.map(it => {
+        if (it.kind === 'user') return `<div class="m u"><b>You</b><div>${esc(it.text)}</div></div>`;
+        if (it.kind === 'assistant') return `<div class="m a"><b>LiteCode</b><div>${esc(it.text)}</div></div>`;
+        if (it.kind === 'subagent') return `<div class="m t"><b>Sub-agent: ${esc(it.title)}</b><div>${esc(it.result)}</div></div>`;
+        if (it.kind === 'tools') return `<div class="m t">${(it.calls || []).map(c => '<div>' + esc(c.label || c.name) + '</div>').join('')}</div>`;
+        if (it.kind === 'notice' || it.kind === 'error') return `<div class="m t">${esc(it.text)}</div>`;
+        return '';
+      }).join('\n');
+      const title = esc(S.meta.title || store.titleOf(S.history));
+      const html = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><style>body{margin:0;background:#14131b;color:#e8e6f0;font:15px/1.55 system-ui,sans-serif}main{max-width:760px;margin:0 auto;padding:32px 20px}h1{font-size:20px}.m{margin:18px 0}.m b{display:block;font-size:12px;opacity:.6;margin-bottom:4px}.m div{white-space:pre-wrap;word-wrap:break-word}.u div{background:#2a2540;border-radius:12px;padding:10px 14px}.t{opacity:.65;font:13px ui-monospace,monospace}footer{opacity:.5;font-size:12px;margin-top:40px}</style><main><h1>${title}</h1>${rows}<footer>Saved from LiteCode on ${new Date().toISOString().slice(0, 10)}</footer></main>`;
+      const name = `litecode-chat-${new Date().toISOString().slice(0, 10)}-${S.chatId.slice(-4)}.html`;
+      fs.writeFileSync(path.join(S.root, name), html); return { ok: true, path: name };
+    },
     'POST /api/fs': b => { try { return listDirs(b.path || ''); } catch (e) { throw err(400, 'Cannot open that folder: ' + (e.code || e.message)); } },
     'POST /api/root': b => {
       if (S.run) throw err(409, 'Stop the current task first.');
       let r; try { r = fs.realpathSync(path.resolve(String(need(b, 'path')))); if (!fs.statSync(r).isDirectory()) throw 0; } catch { throw err(400, 'That is not a folder.'); }
-      S.root = r; S.cp = createCheckpoints(r); S.undo = []; S.cfg.recent = [r, ...S.cfg.recent.filter(x => x !== r)].slice(0, 8); save();
-      emit({ t: 'root', root: S.root, rootName: path.basename(r) || r, cfg: publicCfg() }); return { ok: true };
+      S.root = r; S.cp = createCheckpoints(r); S.undo = []; S.redo = []; S.cfg.recent = [r, ...S.cfg.recent.filter(x => x !== r)].slice(0, 8); save();
+      emit({ t: 'root', root: S.root, rootName: path.basename(r) || r, cfg: publicCfg(), commands: custom.loadCommands(S.root).map(c => ({ name: c.name, description: c.description, body: c.body })) }); return { ok: true };
     },
     'POST /api/files': b => ({ files: listFiles(b.q) }),
     'POST /api/data': b => {
@@ -621,15 +680,22 @@ function startServer({ root, token = crypto.randomBytes(24).toString('hex'), por
   };
 
   /* ------------------------------- HTTP layer ------------------------------- */
+  const bearerOf = req => { const m = /^Bearer ([a-f0-9]+)$/.exec(String(req.headers.authorization || '')); return m && m[1]; };
   const cookieOf = req => { const m = /(?:^|;\s*)lc=([a-f0-9]+)/.exec(req.headers.cookie || ''); return m && m[1]; };
-  const tokenOk = req => { const t = cookieOf(req) || ''; return t.length === token.length && crypto.timingSafeEqual(Buffer.from(t), Buffer.from(token)); };
+  const tokenOk = req => { const t = cookieOf(req) || bearerOf(req) || ''; return t.length === token.length && crypto.timingSafeEqual(Buffer.from(t), Buffer.from(token)); };
   let srv;
   const hostOk = req => { const h = String(req.headers.host || ''); const p = srv.address().port; return h === `127.0.0.1:${p}` || h === `localhost:${p}`; };
   const quitTimer = { t: null };
   const armQuit = (ms) => { if (!autoQuit) return; clearTimeout(quitTimer.t); quitTimer.t = setTimeout(() => { if (!S.clients.size) onQuit(); }, ms); };
 
+  const remoteHub = remoteLabel ? null : require('./remote').createRemote({
+    onEvent: ev => { emit({ t: 'remote', ...ev }); if (ev.state === 'ok') { try { onRemote ? onRemote(ev.url, ev.label, ev.id) : openWindow(ev.url); } catch {} } },
+    getProviders: () => { const c = cfgMod.load(); return { providers: c.providers, active: c.active }; } });
+  const serverView = s => ({ id: s.id, name: s.name, host: s.host, port: s.port || 22, identity: s.identity || '', folder: s.folder || '~', sendProviders: !!s.sendProviders, ...remoteHub.status(s.id) });
+  const preview = require('./preview').createPreview({ getRoot: () => S.root, getPort: () => srv.address().port });
   srv = http.createServer(async (req, res) => {
     try {
+      if (preview.isHost(req)) return preview.handle(req, res);   // untrusted previews live on their own origins
       if (!hostOk(req)) { res.writeHead(403); return res.end('Forbidden'); }
       const u = new URL(req.url, 'http://x');
       if (u.pathname === '/' && u.searchParams.get('t')) {   // first open: trade the one-time URL token for a cookie
@@ -640,7 +706,7 @@ function startServer({ root, token = crypto.randomBytes(24).toString('hex'), por
         if (u.pathname === '/' && !tokenOk(req)) { res.writeHead(403, { 'content-type': 'text/plain' }); return res.end('Open LiteCode from the app (this link needs its secret).'); }
         const [file, type] = STATIC[u.pathname];
         const data = fs.readFileSync(path.join(UI_DIR, file));
-        res.writeHead(200, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'" });
+        res.writeHead(200, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-src http://*.preview.localhost:*; frame-ancestors 'none'" });
         return res.end(data);
       }
       if (!u.pathname.startsWith('/api/')) { res.writeHead(404); return res.end('Not found'); }
@@ -674,10 +740,11 @@ function startServer({ root, token = crypto.randomBytes(24).toString('hex'), por
       try { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: code === 500 ? 'Internal error: ' + e.message : e.message })); } catch {}
     }
   });
-  return new Promise(resolve => srv.listen(port, '127.0.0.1', () => {
+  srv.on('upgrade', (req, socket, head) => { if (preview.isHost(req)) preview.upgrade(req, socket, head); else socket.destroy(); });
+  return new Promise((resolve, reject) => { srv.once('error', reject); srv.listen(port, '127.0.0.1', () => {
     const p = srv.address().port; armQuit(60000);
-    resolve({ port: p, token, url: `http://127.0.0.1:${p}/?t=${token}`, close: () => { for (const c of S.clients) try { c.end(); } catch {} srv.close(); }, state: S, snapshot });
-  }));
+    resolve({ port: p, token, url: `http://127.0.0.1:${p}/?t=${token}`, close: () => { try { remoteHub && remoteHub.closeAll(); } catch {} for (const c of S.clients) try { c.end(); } catch {} srv.close(); }, remote: remoteHub, state: S, snapshot });
+  }); });
 }
 
 /* --------------------------------- window --------------------------------- */
@@ -742,4 +809,4 @@ async function runApp({ root, noWindow = false }) {
   return h;
 }
 
-module.exports = { startServer, runApp, openWindow, findBrowser, MASK };
+module.exports = { startServer, runApp, openWindow, findBrowser, pickRoot, MASK };

@@ -2,17 +2,21 @@
   "name": "litecode",
   "version": "1.0.0",
   "description": "LiteCode: a lightweight AI coding agent app",
-  "main": "cli/litecode.js",
+  "main": "desktop/main.js",
   "scripts": {
     "start": "node cli/litecode.js",
     "cli": "node cli/litecode.js",
     "build": "pkg . --targets node22-win-x64 --output dist/litecode-cli.exe --compress GZip && node scripts/finish-exe.js",
     "test": "node --test",
-    "tui": "node cli/litecode.js --tui"
+    "tui": "node cli/litecode.js --tui",
+    "desktop": "electron .",
+    "dist:desktop": "electron-builder --win nsis portable --publish never"
   },
   "devDependencies": {
     "@yao-pkg/pkg": "^6.5.0",
-    "rcedit": "^4.0.1"
+    "rcedit": "^4.0.1",
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
   },
   "bin": {
     "litecode": "cli/litecode.js"
@@ -21,5 +25,60 @@
     "assets": [
       "ui/*"
     ]
+  },
+  "author": "LiteCode",
+  "build": {
+    "appId": "app.litecode.desktop",
+    "productName": "LiteCode",
+    "copyright": "LiteCode",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "desktop/**",
+      "cli/**",
+      "agent/**",
+      "ui/**",
+      "build/icon.png",
+      "package.json",
+      "!**/*.md"
+    ],
+    "asar": true,
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "artifactName": "LiteCode-${version}-${arch}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "LiteCode",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerHeaderIcon": "build/icon.ico"
+    },
+    "portable": {
+      "artifactName": "LiteCode-${version}-portable.${ext}"
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "icon": "build/icon.png",
+      "category": "Development"
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "category": "public.app-category.developer-tools"
+    }
   }
 }

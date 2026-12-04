@@ -213,8 +213,100 @@ function editLast(u) {
   const box = el('div', { class: 'editwrap' }, ta, el('div', { class: 'actions' }, el('button', { class: 'btn primary', text: 'Save & resend', onclick: () => { const v = ta.value.trim(); if (v || (u.files && u.files.length)) act('/api/retry', { text: v }); } }), el('button', { class: 'btn', text: 'Cancel', onclick: () => renderMessages() })));
   node.replaceWith(box); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
 }
+/* ---- servers (build on a server over SSH) ---- */
+const rem = { live: {}, redraw: null };
+async function openServers() {
+  const wrap = el('div', { class: 'mcol' });
+  const m = modal(true, wrap); m.box.style.width = 'min(640px, 94vw)';
+  const field = (label, input, hint) => el('label', { class: 'fld' }, el('span', { text: label }), input, hint ? el('small', { text: hint }) : null);
+  const draw = async () => {
+    let servers = []; try { servers = (await api('/api/servers', {})).servers; } catch (e) { wrap.innerHTML = ''; wrap.append(el('p', { class: 'lead', text: e.message })); return; }
+    wrap.innerHTML = '';
+    wrap.append(el('h2', { text: 'Work on a server', style: 'margin:0 0 4px' }), el('p', { class: 'lead', text: 'LiteCode runs on the server over SSH, so the agent edits files and runs builds there, like a cloud workspace. It opens in its own window. Needs Node.js 18+ on a Linux or macOS server and an SSH key (no passwords).' }));
+    if (!servers.length) wrap.append(el('div', { class: 'empty-chats', text: 'No servers yet.' }));
+    servers.forEach(s => {
+      const l = rem.live[s.id] || {}, state = l.state || s.state || 'off';
+      const row = el('div', { class: 'srvrow' }, el('div', { class: 'srvinfo' }, el('b', { text: s.name }), el('span', { class: 'srvhost', text: s.host + (s.port !== 22 ? ':' + s.port : '') + ' · ' + s.folder })),
+        el('span', { class: 'srvstate' + (state === 'ok' ? ' ok' : state === 'err' ? ' bad' : ''), text: state === 'run' ? (l.msg || 'Connecting…') : state === 'ok' ? 'Connected' : state === 'err' ? 'Failed' : '' }),
+        state === 'ok' || state === 'run' ? el('button', { class: 'btn', text: 'Disconnect', onclick: async () => { await act('/api/servers/disconnect', { id: s.id }); } })
+          : el('button', { class: 'btn primary', text: 'Connect', onclick: async () => { rem.live[s.id] = { state: 'run', msg: 'Connecting…' }; draw(); await act('/api/servers/connect', { id: s.id }); } }),
+        el('button', { class: 'iconbtn', title: 'Edit', text: '✎', onclick: () => form(s) }), el('button', { class: 'iconbtn', title: 'Remove', text: '✕', onclick: async () => { if (!confirm('Remove "' + s.name + '"?')) return; await act('/api/servers/remove', { id: s.id }); draw(); } }));
+      wrap.append(row);
+      if (state === 'err') {
+        const box = el('div', { class: 'srverr' }, el('div', { text: l.msg || 'Could not connect.' }));
+        if (l.code === 'hostkey') box.append(el('button', { class: 'btn', text: 'Trust this server and connect', onclick: async () => { rem.live[s.id] = { state: 'run', msg: 'Connecting…' }; draw(); await act('/api/servers/connect', { id: s.id, trust: true }); } }));
+        wrap.append(box);
+      }
+    });
+    wrap.append(el('div', { class: 'actions' }, el('button', { class: 'btn primary', text: 'Add a server', onclick: () => form() }), el('button', { class: 'btn', text: 'Close', onclick: m.close })));
+  };
+  const form = (s = {}) => {
+    const name = el('input', { value: s.name || '', placeholder: 'My dev box' }), host = el('input', { value: s.host || '', placeholder: 'user@server.example.com', spellcheck: 'false' }),
+      port = el('input', { value: s.port || 22, inputmode: 'numeric' }), key = el('input', { value: s.identity || '', placeholder: 'Optional: path to a private key (leave empty to use ssh-agent / default keys)', spellcheck: 'false' }),
+      folder = el('input', { value: s.folder || '~', placeholder: '~/projects/my-app', spellcheck: 'false' }), send = el('input', { type: 'checkbox' }); send.checked = !!s.sendProviders;
+    const msg = el('div', { class: 'srverr', hidden: true });
+    wrap.innerHTML = '';
+    wrap.append(el('h2', { text: s.id ? 'Edit server' : 'Add a server', style: 'margin:0 0 8px' }),
+      field('Name', name), el('div', { class: 'two' }, field('Server', host), field('SSH port', port)), field('Key file', key), field('Folder on the server', folder, 'The agent works inside this folder. It must already exist on the server.'),
+      el('label', { class: 'chk' }, send, el('span', { text: 'Copy my AI providers (including API keys) to the server' })), el('small', { class: 'lead', text: 'Stored in a private file on the server, only so you do not have to set them up again there.' }), msg,
+      el('div', { class: 'actions' }, el('button', { class: 'btn primary', text: 'Save', onclick: async () => { try { await api('/api/servers/save', { id: s.id, name: name.value, host: host.value, port: port.value, identity: key.value, folder: folder.value, sendProviders: send.checked }); draw(); } catch (e) { msg.hidden = false; msg.textContent = e.message; } } }), el('button', { class: 'btn', text: 'Back', onclick: draw })));
+    host.focus();
+  };
+  rem.redraw = () => { if (document.body.contains(wrap)) { if (!wrap.querySelector('input')) draw(); } else rem.redraw = null; };
+  draw();
+}
+/* ---- website preview ---- */
+const pv = { open: false, cur: null, w: '100%' };
+const pvBody = () => $('#pv-body');
+function pvShow(info) {
+  pv.cur = info; const body = pvBody(); body.innerHTML = '';
+  const f = el('iframe', { src: info.url, title: 'Preview', sandbox: 'allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads' });
+  f.style.width = pv.w; body.append(f);
+  $('#pv-addr').value = info.kind === 'port' ? 'localhost:' + info.port : (info.dir === '.' ? '' : info.dir + '/') + info.entry;
+}
+function pvEmpty(msg, ports) {
+  pv.cur = null; const body = pvBody(); body.innerHTML = '';
+  const box = el('div', { class: 'pvempty' }, el('b', { text: 'Nothing to preview yet' }), el('div', { text: msg || 'Ask the agent to build a page, or type a dev-server port (like 5173) above.' }));
+  (ports || []).forEach(p => box.append(el('button', { class: 'btn', text: 'localhost:' + p, onclick: () => pvOpen({ kind: 'port', port: p }) })));
+  box.append(el('div', {}, el('button', { class: 'btn', text: 'Check again', onclick: () => pvAuto() })));
+  body.append(box);
+}
+async function pvOpen(req) { try { pvShow(await api('/api/preview/open', req)); } catch (e) { pvEmpty(e.message); } }
+async function pvAuto() {
+  try {
+    const d = await api('/api/preview/detect', {});
+    if (d.entry) return pvOpen({ kind: 'static', path: d.entry.includes('/') ? d.entry.slice(0, d.entry.lastIndexOf('/')) : '.' });
+    if (d.ports && d.ports.length === 1) return pvOpen({ kind: 'port', port: d.ports[0] });
+    pvEmpty(d.ports && d.ports.length ? 'Pick the dev server to show:' : '', d.ports);
+  } catch (e) { pvEmpty(e.message); }
+}
+function pvToggle(force) {
+  pv.open = force === undefined ? !pv.open : force;
+  $('#preview').hidden = !pv.open; $('#app').classList.toggle('pv', pv.open); $('#btn-preview').classList.toggle('on', pv.open);
+  if (pv.open) { $('#btn-preview').classList.remove('hint'); if (!pv.cur) pvAuto(); } else { pvBody().innerHTML = ''; pv.cur = null; }
+}
+function pvReload() { const f = pvBody().querySelector('iframe'); if (f && pv.cur) f.src = pv.cur.url; }
+function pvAfterRun() {
+  if (pv.open && pv.cur && pv.cur.kind === 'static') pvReload();
+  else if (pv.open && !pv.cur) pvAuto();
+  else if (!pv.open && st.changes.some(f => /\.(html?|css|jsx?|tsx?|vue|svelte)$/i.test(f.path))) $('#btn-preview').classList.add('hint');
+}
+function initPreview() {
+  $('#btn-preview').onclick = () => pvToggle();
+  $('#pv-close').onclick = () => pvToggle(false);
+  $('#pv-reload').onclick = () => (pv.cur ? pvReload() : pvAuto());
+  $('#pv-ext').onclick = () => { if (pv.cur) window.open(pv.cur.url, '_blank'); };
+  $('#pv-dev').onclick = e => { const b = e.target.closest('button'); if (!b) return; pv.w = b.dataset.w; [...$('#pv-dev').children].forEach(x => x.classList.toggle('on', x === b)); const f = pvBody().querySelector('iframe'); if (f) f.style.width = pv.w; };
+  $('#pv-addr').onkeydown = e => {
+    if (e.key !== 'Enter') return; const v = e.target.value.trim(); if (!v) return pvAuto();
+    const m = /^(?:https?:\/\/)?(?:localhost|127\.0\.0\.1)?:?(\d{2,5})(?:\/.*)?$/.exec(v);
+    if (m) pvOpen({ kind: 'port', port: Number(m[1]) }); else pvOpen({ kind: 'static', path: v });
+  };
+  document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'v') { e.preventDefault(); pvToggle(); } });
+}
 async function refreshChanges() {
   try { st.changes = (await api('/api/changes')).files; } catch { st.changes = []; }
+  pvAfterRun();
   const box = $('#changes'); box.innerHTML = '';
   if (!st.changes.length) return;
   box.append(el('div', { class: 'chbar' }, el('span', { text: st.changes.length + (st.changes.length === 1 ? ' file changed' : ' files changed') }), el('span', { class: 'spacer' }), el('button', { class: 'btn', text: 'Review', onclick: openChanges })));
@@ -315,6 +407,7 @@ function renderHeader() {
   const meta = st.chats.find(c => c.id === st.chatId);
   $('#title').textContent = meta ? meta.title : first ? first.text.replace(/\s+/g, ' ').slice(0, 48) : 'New chat';
   const f = $('#btn-folder'); f.textContent = st.rootName || 'Choose folder'; f.title = st.root + '\nClick to change folder';
+  const rt = $('#remtag'); if (st.remote) { if (!rt) $('#title').after(el('span', { class: 'remtag', id: 'remtag', text: '● ' + st.remote })); else rt.textContent = '● ' + st.remote; document.title = 'LiteCode — ' + st.remote; $('#btn-servers').hidden = true; }
   const t = st.tokens, s = $('#stats'); s.innerHTML = '';
   if (st.running) s.append(el('span', { class: 'spin' }));
   if (t.in + t.out) s.append(el('span', { text: fmtTok(t.in + t.out), title: `${t.in.toLocaleString()} sent · ${t.out.toLocaleString()} received` }));
@@ -361,8 +454,13 @@ function renderAll() { applyTheme(); renderHeader(); renderChats(); renderCompos
 /* ------------------------------ composer ------------------------------ */
 const input = $('#input');
 function autosize() { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, $('#composer').classList.contains('big') ? 360 : 220) + 'px'; }
+const allCommands = () => [...COMMANDS, ...(st.commands || []).filter(c => !COMMANDS.some(b => b[0] === '/' + c.name)).map(c => ['/' + c.name, c.description || 'Custom command', arg => sendText(expandCmd(c, arg))])];
+const expandCmd = (c, a) => (c.body.includes('$ARGUMENTS') ? c.body.split('$ARGUMENTS').join(a || '') : c.body + (a ? '\n\n' + a : ''));
+async function sendText(text) { await act(st.running ? '/api/queue' : '/api/send', { text, files: [] }); }
 const COMMANDS = [
-  ['/new', 'Start a new chat', () => act('/api/chats/new')], ['/undo', "Undo the agent's last file change", () => act('/api/undo').then(refreshChanges)],
+  ['/new', 'Start a new chat', () => act('/api/chats/new')], ['/undo', "Undo the agent's last file change", () => act('/api/undo').then(refreshChanges)], ['/redo', 'Redo the change you just undid', () => act('/api/redo').then(refreshChanges)],
+  ['/window', 'Open another window to work on a second chat at the same time', () => act('/api/new-window')],
+  ['/share', 'Save this chat as a web page you can send', () => act('/api/export-html').then(r => r && toast('Saved ' + r.path))],
   ['/compact', 'Summarize the chat to save tokens', () => act('/api/compact')], ['/export', 'Save this chat as Markdown', arg => act('/api/export', { name: arg }).then(r => r && toast('Saved ' + r.path))],
   ['/folder', 'Change the working folder', () => openFolderPicker()], ['/settings', 'Open settings', () => openSettings()],
   ['/theme', 'Toggle light / dark', () => act('/api/cfg', { patch: { appearance: document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark' } })],
@@ -403,7 +501,7 @@ async function send(fromEnter) {
   const text = input.value.trim(); if (!text && !attached.length) return;
   if (attached.some(f => f.up)) return toast('Still uploading…');
   const m = !attached.length && /^(\/\w+)\s*(.*)$/.exec(text);
-  if (m) { const c = COMMANDS.find(x => x[0] === m[1]); if (c) { input.value = ''; autosize(); hideSuggest(); return c[2](m[2]); } }
+  if (m) { const c = allCommands().find(x => x[0] === m[1]); if (c) { input.value = ''; autosize(); hideSuggest(); return c[2](m[2]); } }
   input.value = ''; autosize(); hideSuggest();
   const files = attached.map(({ name, path, size }) => ({ name, path, size })); attached = []; renderFiles();
   const r = await act(st.running ? '/api/queue' : '/api/send', { text, files }); if (!r) { input.value = text; attached = files; renderFiles(); autosize(); }
@@ -424,7 +522,7 @@ function acceptSuggest() {
 let fileTimer;
 input.addEventListener('input', () => {
   autosize(); const v = input.value;
-  if (/^\/\w*$/.test(v)) return showSuggest(COMMANDS.filter(c => c[0].startsWith(v)).map(c => ({ label: c[0], desc: c[1] })), 'cmd');
+  if (/^\/\w*$/.test(v)) return showSuggest(allCommands().filter(c => c[0].startsWith(v)).map(c => ({ label: c[0], desc: c[1] })), 'cmd');
   const m = /@([^\s@]*)$/.exec(v);
   if (m) { clearTimeout(fileTimer); fileTimer = setTimeout(async () => { const r = await act('/api/files', { q: m[1] }); if (r && /@([^\s@]*)$/.test(input.value)) showSuggest(r.files.map(f => ({ label: f })), 'file'); }, 120); return; }
   hideSuggest();
@@ -461,6 +559,7 @@ const toggleSidebar = () => act('/api/cfg', { patch: { sidebar: st.cfg.sidebar =
 $('#btn-sb').addEventListener('click', toggleSidebar);
 $('#btn-new').addEventListener('click', () => act('/api/chats/new'));
 $('#btn-folder').addEventListener('click', () => openFolderPicker());
+initPreview(); $('#btn-servers').onclick = () => openServers();
 $('#btn-settings').addEventListener('click', () => openSettings());
 $('#btn-settings2').addEventListener('click', () => openSettings());
 document.addEventListener('keydown', e => {
@@ -483,11 +582,12 @@ function handle(ev) {
     case 'remove': { st.items = st.items.filter(i => i.id !== ev.id); const n = col().querySelector(`[data-id="${ev.id}"]`); if (n) n.remove(); break; }
     case 'chat': st.chatId = ev.chatId; st.items = ev.items; st.tokens = ev.tokens; renderMessages(); renderHeader(); renderChats(); refreshChanges(); break;
     case 'chats': st.chats = ev.chats; renderChats(); renderHeader(); break;
+    case 'remote': rem.live[ev.id] = ev; if (rem.redraw) rem.redraw(); break;
     case 'queue': st.queue = ev.queue; renderQueue(); break;
     case 'tokens': st.tokens = ev.tokens; renderHeader(); break;
     case 'running': st.running = ev.running; renderWorking(); renderComposer(); renderHeader(); if (!ev.running) refreshChanges(); break;
     case 'cfg': st.cfg = ev.cfg; applyTheme(); renderComposer(); if (!st.items.length) renderHero(); if (window.__settingsRefresh) window.__settingsRefresh(); break;
-    case 'root': st.root = ev.root; st.rootName = ev.rootName; st.cfg = ev.cfg; renderHeader(); if (!st.items.length) renderHero(); break;
+    case 'root': st.commands = ev.commands || []; st.root = ev.root; st.rootName = ev.rootName; st.cfg = ev.cfg; renderHeader(); if (!st.items.length) renderHero(); break;
   }
 }
 const es = new EventSource('/api/events');
@@ -585,6 +685,7 @@ function openSettings(tab = 'general', add = false) {
         row('Simple view', 'Hide thoughts and tool lines; show only messages.', sw(c.view === 'simple', v => patch({ view: v ? 'simple' : 'full' }))),
         row('Spend limit per chat', 'The agent stops when a chat reaches this. 0 = no limit. Cost needs prices set on the provider.', el('div', { class: 'limits' }, limitInput('$', c.limit && c.limit.cost, v => patch({ limit: { cost: v, tokens: (c.limit || {}).tokens || 0 } }), 0.01), limitInput('tokens', c.limit && c.limit.tokens, v => patch({ limit: { cost: (c.limit || {}).cost || 0, tokens: v } }), 1000))),
         row('Auto-compact long chats', 'Summarizes the conversation by itself when it nears the model\'s context window, so long tasks do not fail.', sw(c.autoCompact !== false, v => patch({ autoCompact: v }))),
+        row('Tidy and check edited files', 'After the agent writes a file, run your project\'s formatter (Prettier, gofmt, ruff…) if installed, and tell the agent about syntax or type errors so it fixes them.', sw(c.autoFormat !== false && c.autoChecks !== false, v => patch({ autoFormat: v, autoChecks: v }))),
         row('Automatic checkpoints', 'Saves a Git-based snapshot before the agent edits anything (needs Git). Your branch and staged files are never touched.', sw(c.autoCheckpoint !== false, v => patch({ autoCheckpoint: v }))),
         row('Check for updates', 'Looks at this project\'s GitHub releases once in a while and shows a notice when a newer version exists.', sw(c.checkUpdates !== false, v => patch({ checkUpdates: v }))),
         row('Computer control', st.platform === 'win32' ? 'Let the agent see the screen and use the mouse and keyboard (Windows).' : 'Only works on Windows; the setting is saved but has no effect here.',
