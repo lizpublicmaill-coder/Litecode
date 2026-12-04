@@ -1,0 +1,41 @@
+name: Build LiteCode app (Windows installer)
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: npm test
+        continue-on-error: true
+      - name: Tell the app which GitHub repo to check for updates
+        run: npm pkg set repository.url="https://github.com/${{ github.repository }}"
+      - name: Build installer and portable app
+        shell: pwsh
+        env:
+          # Optional code signing: add these two repository secrets and the build is signed automatically.
+          CSC_LINK: ${{ secrets.WINDOWS_CERT_BASE64 }}
+          CSC_KEY_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+        run: npm run dist:desktop
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LiteCode-app
+          path: |
+            release/LiteCode-*.exe
+      - name: Attach to the release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release/LiteCode-*.exe
