@@ -53,7 +53,7 @@ const fmtTok = n => (n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1000 ? (n / 10
 
 async function main(argv) {
   const args = argv.slice(2);
-  if (args.includes('--help') || args.includes('-h')) { console.log(`LiteCode ${VERSION} — AI coding agent for your terminal\n\nUsage: litecode [folder] [-p "task"] [-y]\n  folder     workspace to work in (default: current folder)\n  -p "task"  run one task and exit\n  -y         approve file edits and commands automatically (with -p)\n${HELP}`); return; }
+  if (args.includes('--help') || args.includes('-h')) { console.log(`LiteCode ${VERSION} — AI coding agent for your terminal\n\nUsage: litecode [folder] [--tui] [-p "task"] [-y]\n  (no flags) opens the LiteCode app window\n  --tui      terminal version instead of the window\n  folder     workspace to work in (default: last used / current folder)\n  -p "task"  run one task and exit\n  -y         approve file edits and commands automatically (with -p)\n${HELP}`); return; }
   if (args.includes('--version') || args.includes('-v')) { console.log(VERSION); return; }
   const pIdx = args.findIndex(a => a === '-p' || a === '--print');
   const oneShot = pIdx >= 0 ? args[pIdx + 1] : null;
@@ -62,6 +62,14 @@ async function main(argv) {
   let root;
   try { root = fs.realpathSync(path.resolve(dirArg || process.cwd())); if (!fs.statSync(root).isDirectory()) throw 0; }
   catch { console.error('Not a folder: ' + (dirArg || process.cwd())); process.exitCode = 1; return; }
+
+  // Default: the app window. --tui (or --plain, or -p) keeps everything in the terminal.
+  if (!oneShot && !args.includes('--tui') && !args.includes('--plain')) {
+    const { runApp } = require('./serve');
+    const h = await runApp({ root: dirArg ? root : null, noWindow: args.includes('--no-window') });
+    if (h && (args.includes('--no-window') || process.env.LITECODE_PRINT_URL)) console.log('LiteCode is running. Open: ' + h.url);
+    return;
+  }
 
   let cfg = cfgMod.defaults();
   let history = [], chatId = store.newId(), sbCache = [];

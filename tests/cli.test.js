@@ -24,7 +24,7 @@ function mock() {
 
 function runCli(args, input, env) {
   return new Promise(res => {
-    const p = spawn(process.execPath, [path.join(__dirname, '..', 'cli', 'litecode.js'), ...args], { env: { ...process.env, NO_COLOR: '1', ...env } });
+    const p = spawn(process.execPath, [path.join(__dirname, '..', 'cli', 'litecode.js'), '--tui', ...args], { env: { ...process.env, NO_COLOR: '1', ...env } });
     let out = ''; p.stdout.on('data', d => out += d); p.stderr.on('data', d => out += d);
     p.on('close', () => res(out)); if (input) p.stdin.write(input); p.stdin.end();
   });

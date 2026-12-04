@@ -1,13 +1,14 @@
 {
   "name": "litecode",
   "version": "1.0.0",
-  "description": "LiteCode: AI coding agent for your terminal",
+  "description": "LiteCode: a lightweight AI coding agent app",
   "main": "cli/litecode.js",
   "scripts": {
     "start": "node cli/litecode.js",
     "cli": "node cli/litecode.js",
-    "build": "pkg cli/litecode.js --targets node22-win-x64 --output dist/litecode.exe --compress GZip",
-    "test": "node --test"
+    "build": "pkg . --targets node22-win-x64 --output dist/litecode-cli.exe --compress GZip && node scripts/finish-exe.js",
+    "test": "node --test",
+    "tui": "node cli/litecode.js --tui"
   },
   "devDependencies": {
     "@yao-pkg/pkg": "^6.5.0",
@@ -15,5 +16,10 @@
   },
   "bin": {
     "litecode": "cli/litecode.js"
+  },
+  "pkg": {
+    "assets": [
+      "ui/*"
+    ]
   }
 }

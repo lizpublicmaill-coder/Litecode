@@ -34,7 +34,7 @@ const ENV_KEYS = { openai: 'OPENAI_API_KEY', anthropic: 'ANTHROPIC_API_KEY', gem
 
 const GITHUB = (token) => ({ name: 'GitHub', type: 'http', url: 'https://api.githubcopilot.com/mcp/', headers: { Authorization: 'Bearer ' + token }, ask: true, enabled: true });
 
-const defaults = () => ({ providers: [], active: 0, mode: 'agent', effort: 'auto', autoApprove: false, mcp: [], theme: 'purple', view: 'full', sidebar: true, desktop: 'off', ext: { skillsOff: [], plugins: {} } });
+const defaults = () => ({ providers: [], active: 0, mode: 'agent', effort: 'auto', autoApprove: false, mcp: [], theme: 'purple', appearance: 'dark', accent: 'purple', recent: [], limit: { cost: 0, tokens: 0 }, checkUpdates: true, rules: [], autoCompact: true, autoCheckpoint: true, view: 'full', sidebar: true, desktop: 'off', ext: { skillsOff: [], plugins: {} } });
 
 function load() {
   try { return { ...defaults(), ...JSON.parse(fs.readFileSync(file(), 'utf8')) }; } catch { return defaults(); }

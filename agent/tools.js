@@ -434,7 +434,8 @@ function createDispatcher(opts = {}) {
       } else if (!(await approve({ tool: 'bash', summary: `Run ${(shell || defaultShell())} command`, detail: command }))) {
         throw new ToolError('The user denied this command.');
       }
-      return runShell(command, rootReal, timeoutMs, maxOutput, shell, ctx.signal);
+      const hooks = { onOutput: d => { if (opts.onOutput) { try { opts.onOutput(ctx.callId, d); } catch {} } }, register: stop => { if (opts.onProcess) { try { opts.onProcess(ctx.callId, stop); } catch {} } } };
+      return runShell(command, rootReal, timeoutMs, maxOutput, shell, ctx.signal, hooks);
     },
 
     async webfetch({ url }) {
@@ -476,7 +477,7 @@ function createDispatcher(opts = {}) {
     IMPL[x.name] = async (args, ctx = {}) => {
       if (!x.auto) {
         const r = x.summary ? x.summary(args) : { summary: 'Call ' + x.name, detail: JSON.stringify(args).slice(0, 4000) };
-        if (!(await ask({ tool: 'mcp', ...r }))) throw new ToolError('The user denied this call.');
+        if (!(await ask({ tool: 'mcp', name: x.name, ...r }))) throw new ToolError('The user denied this call.');
       }
       const out = await x.run(args, ctx);
       return out && typeof out === 'object' ? out : { ok: true, result: out };
@@ -502,7 +503,7 @@ function createDispatcher(opts = {}) {
         if (typeof args !== 'object' || Array.isArray(args)) throw new ToolError('Arguments must be a JSON object');
         for (const k of extraMap.get(name).parameters.required || []) if (!(k in args)) throw new ToolError(`Missing required argument "${k}"`);
       } else args = validateArgs(ALL_SCHEMAS[name].parameters, args);
-      result = await IMPL[name](args, ctx);
+      result = await IMPL[name](args, { ...ctx, callId: call.id });
     } catch (e) {
       const msg = e instanceof ToolError ? e.message : (e && e.code ? `${e.code}: ${e.syscall || 'operation'} failed` : 'Tool failed: ' + (e && e.message));
       result = { ok: false, error: scrub(msg) };
@@ -578,7 +579,7 @@ function shellSpec(shell, command, platform = process.platform) {
   return null;
 }
 
-function runShell(command, cwd, timeoutMs, maxOutput, shell, signal) {
+function runShell(command, cwd, timeoutMs, maxOutput, shell, signal, hooks = {}) {
   return new Promise(resolve => {
     const isWin = process.platform === 'win32';
     let child, stdout = '', stderr = '', truncated = false, timedOut = false, settled = false;
@@ -594,9 +595,10 @@ function runShell(command, cwd, timeoutMs, maxOutput, shell, signal) {
     };
     const timer = setTimeout(() => { timedOut = true; kill(); }, timeoutMs);
     let aborted = false;
+    if (hooks.register) hooks.register(() => { aborted = true; kill(); });   // lets the UI stop just this command
     if (signal) { const onAbort = () => { aborted = true; kill(); }; if (signal.aborted) onAbort(); else signal.addEventListener('abort', onAbort, { once: true }); }
-    child.stdout.on('data', d => { stdout = cap(stdout, d.toString()); });
-    child.stderr.on('data', d => { stderr = cap(stderr, d.toString()); });
+    child.stdout.on('data', d => { const s = d.toString(); stdout = cap(stdout, s); if (hooks.onOutput) hooks.onOutput(s); });
+    child.stderr.on('data', d => { const s = d.toString(); stderr = cap(stderr, s); if (hooks.onOutput) hooks.onOutput(s); });
     child.on('error', () => finish({ ok: false, error: 'Command failed to start' }));
     child.on('close', (code, signal) => {
       if (aborted) return finish({ ok: false, error: 'Stopped by the user', stdout, stderr, truncated });
