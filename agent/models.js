@@ -235,7 +235,7 @@ function geminiChat(p, base, fetchImpl, effort) {
   };
 }
 
-function makeChat(p, { effort = 'auto', fetchImpl = fetch } = {}) {
+function makeChat(p, { effort = 'auto', fetchImpl = require('./longfetch').longFetch } = {}) {
   const base = String(p.baseUrl || '').replace(/\/+$/, '');
   if (!base) throw new Error('Provider has no Base URL');
   if (p.type === 'anthropic') return anthropicChat(p, base, fetchImpl, effort);

@@ -302,3 +302,30 @@ details.line.live { color: var(--text); } details.line.live .thought { max-heigh
 .fld input { height: 34px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: inherit; font: inherit; }
 .chk { display: flex; gap: 8px; align-items: center; margin: 10px 0 2px; font-size: 13px; }
 .remtag { margin-left: 8px; padding: 1px 8px; border-radius: 99px; font-size: 11.5px; background: color-mix(in srgb, #4ade80 18%, transparent); color: #4ade80; }
+
+#scroll { overflow-anchor: auto; } details.line.live .thought { overscroll-behavior: contain; white-space: pre-wrap; }
+.card.stall { padding-bottom: 12px; } .card.stall .sub, .card.stall .actions { padding: 2px 14px 0; margin: 0; } .card.stall .actions { padding-top: 10px; display: flex; gap: 8px; }
+
+/* actions under a prompt */
+.uact { display: flex; align-items: center; justify-content: flex-end; gap: 2px; margin-top: 4px; min-height: 22px; opacity: 0; transition: opacity .12s; }
+.msg.user:hover .uact, .msg.user:focus-within .uact, .uact:has(.vn) { opacity: 1; }
+.uact .vb { border: 0; background: transparent; color: var(--muted, inherit); font: inherit; font-size: 12.5px; padding: 2px 7px; border-radius: 6px; cursor: pointer; line-height: 1.2; }
+.uact .vb:hover:not([disabled]) { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--text); }
+.uact .vb[disabled] { opacity: .3; cursor: default; }
+.uact .vn { font-size: 12px; color: var(--muted, inherit); font-variant-numeric: tabular-nums; min-width: 28px; text-align: center; }
+.uact .vb:not(.ed) { font-size: 17px; padding: 0 6px; line-height: 1; }
+@media (hover: none) { .uact { opacity: 1; } }
+
+.msg.user .urow { display: flex; align-items: center; justify-content: flex-end; gap: 6px; max-width: 100%; }
+.msg.user .urow .bubble { max-width: 100%; }
+.vsw { display: flex; flex-direction: column; flex: none; }
+.vsw button { border: 0; background: transparent; color: var(--muted, inherit); font-size: 19px; line-height: 15px; width: 24px; height: 19px; padding: 0; border-radius: 6px; cursor: pointer; }
+.vsw button:hover:not([disabled]) { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--text); }
+.vsw button[disabled] { opacity: .28; cursor: default; }
+.uact .vn { opacity: .8; }
+
+.vnext { position: relative; padding-left: 30px; }
+.vnext > .vnx { position: absolute; left: 0; top: 0; }
+.msg.user .urow .vsw { flex-direction: row; }
+
+.chbar .chx { border: 0; background: transparent; color: var(--muted, inherit); font-size: 20px; line-height: 1; width: 28px; height: 28px; border-radius: 8px; cursor: pointer; margin-left: 2px; } .chbar .chx:hover { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--text); }

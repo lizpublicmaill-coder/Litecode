@@ -115,6 +115,6 @@ test('adapters surface the model\'s reasoning and the loop emits it as a thinkin
   assert.equal((await run('anthropic', { content: [{ type: 'thinking', thinking: 'r2', signature: 's' }, { type: 'text', text: 'a' }] })).thinking, 'r2');
   assert.equal((await run('gemini', { candidates: [{ content: { parts: [{ text: 'r3', thought: true }, { text: 'a' }] } }] })).thinking, 'r3');
   const events = [];
-  await runAgent({ chat: async () => ({ text: 'ok', thinking: 'pondering', tool_calls: [] }), system: 's', task: 't', dispatch: async () => ({ ok: true }), tools: [], onEvent: e => events.push(e) });
+  await runAgent({ chat: async () => ({ text: 'ok', thinking: 'pondering', tool_calls: [] }), system: 's', task: 't', dispatch: async () => ({ ok: true }), tools: [], onEvent: e => { if (e.t !== 'model') events.push(e); } });
   assert.deepEqual(events[0], { t: 'thinking', text: 'pondering' });
 });

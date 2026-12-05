@@ -29,7 +29,7 @@ const err = (code, message) => Object.assign(new Error(message), { code });
 function startServer({ root, token = crypto.randomBytes(24).toString('hex'), port = 0, autoQuit = true, onQuit = () => {}, remoteLabel = '', onRemote = null, onNewWindow = null } = {}) {
   const S = {
     root, cfg: cfgMod.load(), chatId: store.newId(), history: [], items: [], tokens: { in: 0, out: 0, cost: 0 },
-    run: null, redo: [], lastIn: 0, queue: [], meta: { title: null, pinned: false }, qseq: 0, pending: new Map(), undo: [], clients: new Set(), autoApprove: false, seq: 0, firstRun: cfgMod.needsDataFolder(),
+    run: null, redo: [], slots: {}, lastIn: 0, queue: [], meta: { title: null, pinned: false }, qseq: 0, pending: new Map(), undo: [], clients: new Set(), autoApprove: false, seq: 0, firstRun: cfgMod.needsDataFolder(),
   };
   S.cfg.ext = { skillsOff: [], plugins: {}, ...(S.cfg.ext || {}) };
   S.cp = createCheckpoints(S.root);
@@ -60,13 +60,23 @@ function startServer({ root, token = crypto.randomBytes(24).toString('hex'), por
     presets: Object.keys(cfgMod.PRESETS).map(k => ({ key: k, ...cfgMod.PRESETS[k] })), connectorPresets: Object.entries(cfgMod.CONNECTOR_PRESETS).map(([label, p]) => ({ label, name: p.name, type: p.type, hint: p.hint })),
   });
   const emit = ev => { const line = `data: ${JSON.stringify(ev)}\n\n`; for (const c of S.clients) { try { c.write(line); } catch {} } };
-  const addItem = item => { item = { id: 'i' + (++S.seq), ...item }; S.items.push(item); emit({ t: 'item', item }); return item; };
+  const addItem = item => { item = { id: 'i' + (++S.seq), ...item }; if (item.kind === 'user' && S.slots[S.items.length]) item.ver = { n: S.slots[S.items.length].vs.length, cur: S.slots[S.items.length].cur }; S.items.push(item); emit({ t: 'item', item }); return item; };
   const removeItem = id => { const i = S.items.findIndex(x => x.id === id); if (i >= 0) { S.items.splice(i, 1); emit({ t: 'remove', id }); } };
   const patchItem = (id, patch) => { const it = S.items.find(i => i.id === id); if (!it) return; Object.assign(it, patch); emit({ t: 'patch', id, patch }); };
   const setTokens = () => emit({ t: 'tokens', tokens: S.tokens });
-  const persist = () => { try { store.save({ id: S.chatId, title: S.meta.title || store.titleOf(S.history), customTitle: !!S.meta.title, pinned: !!S.meta.pinned, history: S.history, items: S.items, tokens: S.tokens }); } catch {} emit({ t: 'chats', chats: chats() }); };
+  const persist = () => { try { store.save({ id: S.chatId, title: S.meta.title || store.titleOf(S.history), customTitle: !!S.meta.title, pinned: !!S.meta.pinned, history: S.history, items: S.items, tokens: S.tokens, slots: S.slots }); } catch {} emit({ t: 'chats', chats: chats() }); };
   const sendCfg = () => emit({ t: 'cfg', cfg: publicCfg() });
-  const resetChat = () => { S.chatId = store.newId(); S.history = []; S.items = []; S.tokens = { in: 0, out: 0, cost: 0 }; S.undo = []; S.redo = []; S.lastIn = 0; S.meta = { title: null, pinned: false }; S.queue = []; emit({ t: 'queue', queue: [] }); emit({ t: 'chat', chatId: S.chatId, items: S.items, tokens: S.tokens }); emit({ t: 'chats', chats: chats() }); };
+  // Where in the model's history a given prompt (by position in the chat) starts. Only prompts after the last compaction can be redone.
+  const historyIndex = ui => {
+    if (!S.items[ui] || S.items[ui].kind !== 'user') throw err(400, 'Nothing to redo there.');
+    if (S.items.slice(ui).some(i => i.kind === 'divider')) throw err(400, 'Cannot redo across a compaction.');
+    let last = -1; for (let i = 0; i < ui; i++) if (S.items[i].kind === 'divider') last = i;
+    const n = S.items.slice(last + 1, ui).filter(i => i.kind === 'user').length;
+    let c = -1; for (let i = 0; i < S.history.length; i++) if (S.history[i].role === 'user' && !String(S.history[i].content).startsWith('Summary of the earlier conversation:')) { c++; if (c === n) return i; }
+    throw err(400, 'Nothing to redo there.');
+  };
+  const captureTail = (ui, hi) => ({ items: S.items.slice(ui), history: S.history.slice(hi), deeper: Object.fromEntries(Object.entries(S.slots).filter(([k]) => Number(k) > ui)) });
+  const resetChat = () => { S.chatId = store.newId(); S.history = []; S.items = []; S.tokens = { in: 0, out: 0, cost: 0 }; S.undo = []; S.redo = []; S.slots = {}; S.lastIn = 0; S.meta = { title: null, pinned: false }; S.queue = []; emit({ t: 'queue', queue: [] }); emit({ t: 'chat', chatId: S.chatId, items: S.items, tokens: S.tokens }); emit({ t: 'chats', chats: chats() }); };
 
   /* ------------------------------- the agent ------------------------------- */
   const readNotes = () => { try { const f = path.join(S.root, 'AGENTS.md'); if (fs.lstatSync(f).isSymbolicLink() || fs.statSync(f).size > 200000) return ''; return fs.readFileSync(f, 'utf8').slice(0, 8000).trim(); } catch { return ''; } };
@@ -197,6 +207,22 @@ function startServer({ root, token = crypto.randomBytes(24).toString('hex'), por
     const atts = vf.filter(f => mimeOf(f.path)).map(f => ({ name: f.name, path: f.path, mime: mimeOf(f.path) }));
     const shown = text; text = (text || 'Please look at the attached file(s).') + describeFiles(vf);
     const ac = new AbortController(); S.run = { ac };
+    // Long thinking: LiteCode keeps waiting. After a quiet spell it offers "Keep waiting / Stop" (the model keeps working
+    // meanwhile); it only gives up by itself after maxWaitMinutes of total silence.
+    const STALL_MS = Math.max(0.05, Number(S.cfg.stallMinutes) || 5) * 60000, MAX_MS = Math.max(0.1, Number(S.cfg.maxWaitMinutes) || 30) * 60000;
+    const wait = { since: null, snooze: 0, item: null };
+    const clearStall = () => { if (wait.item) { removeItem(wait.item.id); wait.item = null; } };
+    const modelEv = ev => {
+      if (ev.t === 'model') { wait.since = ev.on ? Date.now() : null; wait.snooze = 0; if (!ev.on) clearStall(); }
+      else if (ev.t === 'delta') { wait.since = Date.now(); wait.snooze = 0; clearStall(); }
+    };
+    S.run.stallKeep = () => { wait.snooze = Date.now(); clearStall(); };
+    const stallTimer = setInterval(() => {
+      if (wait.since == null || ac.signal.aborted) return;
+      const now = Date.now(), idle = now - wait.since, mins = Math.max(1, Math.round(idle / 60000));
+      if (idle >= MAX_MS) { addItem({ kind: 'error', text: `The model did not answer for ${Math.round(MAX_MS / 60000)} minutes, so LiteCode stopped waiting. Press retry to try again.` }); S.run.limited = true; ac.abort(); return; }
+      if (now - Math.max(wait.since, wait.snooze) >= STALL_MS) { if (!wait.item) wait.item = addItem({ kind: 'stall', minutes: mins, maxMinutes: Math.round(MAX_MS / 60000) }); else if (wait.item.minutes !== mins) patchItem(wait.item.id, { minutes: mins }); }
+    }, Math.min(10000, STALL_MS / 2));
     addItem({ kind: 'user', text: shown, files: att.length ? att : undefined }); emit({ t: 'running', running: true });
     // streaming: text arrives in pieces into a live item; the final text replaces it so nothing is shown twice
     const live = { text: null, thinking: null }, buf = { text: '', thinking: '' }, timers = {};
@@ -257,6 +283,7 @@ function startServer({ root, token = crypto.randomBytes(24).toString('hex'), por
             chat, system: buildSystemPrompt({ workspaceName: path.basename(sd.root), mode: readonlyOnly ? 'readonly' : 'normal', sub: true, projectNotes: readNotes() + (def ? '\n\nYou are acting as the custom agent "' + def.name + '". Follow these instructions:\n' + def.body : '') }),
             task: String(prompt).slice(0, 20000), dispatch: sd.dispatch, tools: sd.tools, signal: ac.signal, maxSteps: 25,
             onEvent: ev => {
+              modelEv(ev);
               if (ev.t === 'usage') return addUsage(provider, ev);
               if (ev.t === 'call') { item.calls.push({ id: ev.callId, name: ev.name, label: callLabel(ev.name, ev.args), status: 'run' }); emit({ t: 'patch', id: item.id, patch: { calls: item.calls } }); }
               else if (ev.t === 'result') { endOut(ev.callId); const c = item.calls.find(x => x.id === ev.callId); if (c) { c.status = ev.ok ? 'ok' : 'err'; if (ev.error) c.error = String(ev.error).slice(0, 300); emit({ t: 'patch', id: item.id, patch: { calls: item.calls } }); } }
@@ -300,6 +327,7 @@ function startServer({ root, token = crypto.randomBytes(24).toString('hex'), por
           task: text, taskExtra: atts.length ? { atts } : {}, history: S.history, dispatch: d.dispatch, tools: d.tools, signal: ac.signal,
           onEvent: ev => {
             if (ev.t === 'usage') { S.lastIn = ev.in || 0; return addUsage(provider, ev); }
+            modelEv(ev);
             if (ev.t === 'delta') return onDelta(ev);
             if (ev.t === 'thinking') { groups.cur = null; settle('thinking', ev.text); }
             else if (ev.t === 'note') { groups.cur = null; settle('text', ev.text); }
@@ -324,6 +352,7 @@ function startServer({ root, token = crypto.randomBytes(24).toString('hex'), por
         if (e.name === 'AbortError' || ac.signal.aborted) { if (!S.run.limited) addItem({ kind: 'notice', text: 'Stopped.' }); }
         else addItem({ kind: 'error', text: e.message });
       } finally {
+        clearInterval(stallTimer); clearStall();
         for (const k of ['thinking', 'text']) { if (live[k]) settle(k, buf[k]); }   // keep what streamed before a stop or error
         try { ext.close(); } catch {}
         S.run = null; persist(); emit({ t: 'running', running: false });
@@ -546,7 +575,7 @@ function startServer({ root, token = crypto.randomBytes(24).toString('hex'), por
     'POST /api/chats/open': b => {
       if (S.run) throw err(409, 'Stop the current task first.');
       const c = store.load(need(b, 'id')); if (!c) throw err(404, 'Chat not found');
-      S.chatId = c.id; S.history = c.history; S.items = Array.isArray(c.items) && c.items.length ? c.items : toItems(c.history); S.tokens = c.tokens || { in: 0, out: 0, cost: 0 }; S.undo = []; S.redo = []; S.lastIn = 0; S.meta = { title: c.customTitle ? c.title : null, pinned: !!c.pinned }; S.queue = []; emit({ t: 'queue', queue: [] }); S.seq = S.items.length + 1000;
+      S.chatId = c.id; S.history = c.history; S.items = Array.isArray(c.items) && c.items.length ? c.items : toItems(c.history); S.tokens = c.tokens || { in: 0, out: 0, cost: 0 }; S.slots = c.slots && typeof c.slots === 'object' ? c.slots : {}; S.undo = []; S.redo = []; S.lastIn = 0; S.meta = { title: c.customTitle ? c.title : null, pinned: !!c.pinned }; S.queue = []; emit({ t: 'queue', queue: [] }); S.seq = S.items.length + 1000;
       emit({ t: 'chat', chatId: S.chatId, items: S.items, tokens: S.tokens }); return { ok: true };
     },
     'POST /api/chats/delete': b => { const id = need(b, 'id'); store.remove(id); if (id === S.chatId && !S.run) resetChat(); else emit({ t: 'chats', chats: chats() }); return { ok: true }; },
@@ -559,6 +588,7 @@ function startServer({ root, token = crypto.randomBytes(24).toString('hex'), por
       return { ok: true, more: S.undo.length };
     },
     'POST /api/new-window': () => { if (!onNewWindow) throw err(400, 'Extra windows are only available in the LiteCode app.'); onNewWindow(S.root); return { ok: true }; },
+    'POST /api/stall': () => { if (!S.run || !S.run.stallKeep) throw err(400, 'Nothing is waiting.'); S.run.stallKeep(); return { ok: true }; },
     'POST /api/redo': () => {
       if (S.run) throw err(409, 'Stop the current task first.');
       const r = S.redo.pop(); if (!r) throw err(400, 'Nothing to redo.');
@@ -600,18 +630,36 @@ function startServer({ root, token = crypto.randomBytes(24).toString('hex'), por
       }
       return { files };
     },
+    // Edit / retry any earlier prompt. The old answer is kept as another version you can flip back to with the < > arrows.
     'POST /api/retry': b => {
       if (S.run) throw err(409, 'Wait for the current task to finish.');
-      let ui = -1; for (let i = S.items.length - 1; i >= 0; i--) if (S.items[i].kind === 'user') { ui = i; break; }
-      if (ui < 0) throw err(400, 'Nothing to retry yet.');
-      if (S.items.slice(ui).some(i => i.kind === 'divider')) throw err(400, 'Cannot redo across a compaction.');
-      let hi = -1; for (let i = S.history.length - 1; i >= 0; i--) if (S.history[i].role === 'user' && !String(S.history[i].content).startsWith('Summary of the earlier conversation:')) { hi = i; break; }
-      if (hi < 0) throw err(400, 'Nothing to retry yet.');
+      let ui = Number.isInteger(b.ui) ? b.ui : -1; if (ui < 0) for (let i = S.items.length - 1; i >= 0; i--) if (S.items[i].kind === 'user') { ui = i; break; }
+      const hi = historyIndex(ui);
       ready();
       const u = S.items[ui], text = typeof b.text === 'string' && b.text.trim() ? b.text.trim() : u.text, files = u.files || [];
+      const slot = S.slots[ui] || (S.slots[ui] = { vs: [], cur: -1 });
+      const snap = captureTail(ui, hi);
+      if (slot.cur >= 0) slot.vs[slot.cur] = snap; else { slot.vs.push(snap); }
+      for (const k of Object.keys(S.slots)) if (Number(k) > ui) delete S.slots[k];
+      slot.vs.push(null); slot.cur = slot.vs.length - 1;
       S.items.length = ui; S.history.length = hi;
       emit({ t: 'chat', chatId: S.chatId, items: S.items, tokens: S.tokens });
       return send(text, files);
+    },
+    'POST /api/version': b => {
+      if (S.run) throw err(409, 'Wait for the current task to finish.');
+      const ui = Number(b.ui), slot = S.slots[ui], to = Number(b.to);
+      if (!slot || !Number.isInteger(to) || to < 0 || to >= slot.vs.length || to === slot.cur) throw err(400, 'That version does not exist.');
+      const hi = historyIndex(ui);
+      slot.vs[slot.cur] = captureTail(ui, hi);
+      for (const k of Object.keys(S.slots)) if (Number(k) > ui) delete S.slots[k];
+      const t = slot.vs[to]; if (!t) throw err(400, 'That version is not available.');
+      S.items = S.items.slice(0, ui).concat(t.items); S.history = S.history.slice(0, hi).concat(t.history);
+      Object.assign(S.slots, t.deeper || {}); slot.vs[to] = null; slot.cur = to;
+      let mx = S.seq; for (const it of S.items) { const n = parseInt(String(it.id).slice(1), 10); if (n > mx) mx = n; } S.seq = mx;
+      for (const [k, sl] of Object.entries(S.slots)) { const it = S.items[Number(k)]; if (it && it.kind === 'user') it.ver = { n: sl.vs.length, cur: sl.cur }; }
+      persist(); emit({ t: 'chat', chatId: S.chatId, items: S.items, tokens: S.tokens });
+      return { ok: true };
     },
     'POST /api/chats/search': b => {
       const q = String(b.q || '').trim().toLowerCase(); if (q.length < 2) return { results: [] };
@@ -724,7 +772,7 @@ function startServer({ root, token = crypto.randomBytes(24).toString('hex'), por
         const out = await saveUploadStream(u.searchParams.get('name'), req);
         res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); return res.end(JSON.stringify(out));
       }
-      const fn = api[req.method + ' ' + u.pathname];
+      const fn = api[req.method + ' ' + u.pathname] || (req.method === 'POST' ? api['GET ' + u.pathname] : null);   // the app asks for read-only data with POST too
       if (!fn) { res.writeHead(404, { 'content-type': 'application/json' }); return res.end('{"error":"Unknown call"}'); }
       let body = {};
       if (req.method === 'POST') {

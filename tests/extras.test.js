@@ -60,3 +60,10 @@ test('the agent is told about errors in the file it just wrote', async () => {
   const good = await d.dispatch({ id: 'b', name: 'write', arguments: { filePath: 'y.js', content: 'const a = 1;\n' } });
   const txt = JSON.stringify(bad); assert.match(txt, /Problems found in x\.js/); assert.ok(!JSON.stringify(good).includes('Problems'));
 });
+
+test('read-only data (skills, plugins) can be fetched with POST as the app does', async () => {
+  const home = tmp('lc-sk-'), root = tmp('lc-sr-'); process.env.LITECODE_HOME = home;
+  const h = await startServer({ root, autoQuit: false });
+  const call = p => new Promise((res, rej) => { const q = http.request({ host: '127.0.0.1', port: h.port, path: p, method: 'POST', headers: { host: `127.0.0.1:${h.port}`, authorization: 'Bearer ' + h.token, 'x-lc': '1', 'content-type': 'application/json' } }, x => { let b = ''; x.on('data', c => b += c); x.on('end', () => res({ status: x.statusCode, json: JSON.parse(b || '{}') })); }); q.on('error', rej); q.end('{}'); });
+  try { for (const p of ['/api/skills', '/api/plugins']) assert.strictEqual((await call(p)).status, 200, p); } finally { h.close(); }
+});

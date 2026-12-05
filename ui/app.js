@@ -139,7 +139,7 @@ function callRow(c) {
 function renderItem(it) {
   let n;
   switch (it.kind) {
-    case 'user': n = el('div', { class: 'msg user' }, it.text ? el('div', { class: 'bubble', text: it.text }) : null, it.files && it.files.length ? el('div', { class: 'files' }, ...it.files.map(f => el('div', { class: 'fchip' }, el('span', { class: 'n', text: f.name }), el('span', { class: 'z', text: fmtSize(f.size || 0) })))) : null); break;
+    case 'user': n = el('div', { class: 'msg user' }, el('div', { class: 'urow' }, versionArrows(it), it.text ? el('div', { class: 'bubble', text: it.text }) : null), it.files && it.files.length ? el('div', { class: 'files' }, ...it.files.map(f => el('div', { class: 'fchip' }, el('span', { class: 'n', text: f.name }), el('span', { class: 'z', text: fmtSize(f.size || 0) })))) : null, userActions(it)); break;
     case 'assistant': { n = el('div', { class: 'msg assistant' + (it.live ? ' live' : '') }, el('div', { class: 'md' }), el('button', { class: 'cpy', title: 'Copy', text: 'Copy', onclick: e => copyText(it.text, e.currentTarget) })); n.firstChild.innerHTML = md(it.text); break; }
     case 'subagent': {
       const run = it.status === 'run';
@@ -160,6 +160,9 @@ function renderItem(it) {
       if (running && it.calls.some(c => c.out)) n.open = true;
       break;
     }
+    case 'stall': n = el('div', { class: 'card stall' }, el('div', { class: 'hd' }, el('span', { class: 'spin' }), el('span', { text: `Still thinking… no reply for ${it.minutes} min` }), el('span', { class: 'spacer' })),
+        el('div', { class: 'sub', text: `The model is working on a hard one. LiteCode will keep waiting up to ${it.maxMinutes} minutes.` }),
+        el('div', { class: 'actions' }, el('button', { class: 'btn primary', text: 'Keep waiting', onclick: () => act('/api/stall') }), el('button', { class: 'btn', text: 'Stop', onclick: () => act('/api/stop') }))); break;
     case 'confirm': {
       const pending = it.status === 'pending', r = it.req || {};
       n = el('div', { class: 'card' + (r.danger ? ' danger' : '') },
@@ -185,7 +188,9 @@ function renderItem(it) {
     case 'error': n = el('div', { class: 'errline', text: it.text }); break;
     default: n = el('div', { class: 'notice', text: it.text || '' });
   }
-  n.dataset.id = it.id; return n;
+  n.dataset.id = it.id;
+  const nx = nextArrow(it); if (nx) { n.classList.add('vnext'); n.prepend(nx); }
+  return n;
 }
 async function copyText(text, btn) {
   try { await navigator.clipboard.writeText(text); } catch { const t = el('textarea', { style: 'position:fixed;opacity:0' }); t.value = text; document.body.append(t); t.select(); try { document.execCommand('copy'); } catch {} t.remove(); }
@@ -196,6 +201,26 @@ function renderQueue() {
   box.innerHTML = '';
   (st.queue || []).forEach(q => box.append(el('div', { class: 'qchip', title: 'Runs after the current task' }, el('span', { class: 'qn', text: 'Queued' }), el('span', { class: 'qt', text: q.text || (q.files + ' file(s)') }), el('button', { class: 'x', title: 'Remove', text: '×', onclick: () => act('/api/queue/remove', { id: q.id }) }))));
 }
+/* under each of your prompts: < 2/3 > to flip between versions, edit, copy */
+const canRedoAt = idx => idx >= 0 && !st.items.slice(idx).some(i => i.kind === 'divider');
+const verGo = (idx, v, d) => () => { if (st.running) return toast('Wait for the current task to finish'); act('/api/version', { ui: idx, to: v.cur + d }); };
+function versionArrows(it) {   // "<" on the left of your prompt
+  const idx = st.items.indexOf(it), v = it.ver; if (!(v && v.n > 1 && canRedoAt(idx))) return null;
+  return el('div', { class: 'vsw', title: `Version ${v.cur + 1} of ${v.n}` }, el('button', { title: 'Previous version', text: '‹', disabled: v.cur <= 0 ? '' : null, onclick: verGo(idx, v, -1) }));
+}
+function nextArrow(it) {       // ">" on the left of the AI's reply (the first thing after your prompt)
+  if (it.kind === 'user') return null;
+  const idx = st.items.indexOf(it), pu = st.items[idx - 1]; if (!(pu && pu.kind === 'user' && pu.ver && pu.ver.n > 1 && canRedoAt(idx - 1))) return null;
+  const v = pu.ver;
+  return el('div', { class: 'vsw vnx', title: `Version ${v.cur + 1} of ${v.n}` }, el('button', { title: 'Next version', text: '›', disabled: v.cur >= v.n - 1 ? '' : null, onclick: verGo(idx - 1, v, 1) }));
+}
+function userActions(it) {
+  const idx = st.items.indexOf(it), v = it.ver, row = el('div', { class: 'uact' });
+  if (v && v.n > 1 && canRedoAt(idx)) row.append(el('span', { class: 'vn', text: `${v.cur + 1}/${v.n}` }));
+  if (canRedoAt(idx)) row.append(el('button', { class: 'vb ed', title: 'Edit this prompt and send it again', text: '✎ Edit', onclick: () => { if (st.running) return toast('Wait for the current task to finish'); editMsg(it); } }));
+  if (it.text) row.append(el('button', { class: 'vb ed', title: 'Copy', text: 'Copy', onclick: e => copyText(it.text, e.currentTarget) }));
+  return row;
+}
 function renderActions() {
   document.querySelectorAll('.retrybar').forEach(x => x.remove());
   if (st.running || !st.items.length) return;
@@ -203,14 +228,14 @@ function renderActions() {
   const lastA = [...st.items].reverse().find(i => i.kind === 'assistant');
   const bar = el('div', { class: 'retrybar' },
     el('button', { class: 'ghost', title: 'Run the last prompt again', onclick: () => act('/api/retry', {}) }, '↻ Retry'),
-    el('button', { class: 'ghost', title: 'Change the last prompt and send it again', onclick: () => editLast(lastUser) }, '✎ Edit prompt'),
     lastA ? el('button', { class: 'ghost', onclick: e => copyText(lastA.text, e.currentTarget) }, 'Copy answer') : null);
   col().append(bar);
 }
-function editLast(u) {
+function editMsg(u) {
+  const ui = st.items.indexOf(u);
   const node = col().querySelector(`[data-id="${u.id}"]`); if (!node) return;
   const ta = el('textarea', { class: 'editbox', rows: 3 }); ta.value = u.text || '';
-  const box = el('div', { class: 'editwrap' }, ta, el('div', { class: 'actions' }, el('button', { class: 'btn primary', text: 'Save & resend', onclick: () => { const v = ta.value.trim(); if (v || (u.files && u.files.length)) act('/api/retry', { text: v }); } }), el('button', { class: 'btn', text: 'Cancel', onclick: () => renderMessages() })));
+  const box = el('div', { class: 'editwrap' }, ta, el('div', { class: 'actions' }, el('button', { class: 'btn primary', text: 'Save & resend', onclick: () => { const v = ta.value.trim(); if (v || (u.files && u.files.length)) act('/api/retry', { ui, text: v }); } }), el('button', { class: 'btn', text: 'Cancel', onclick: () => renderMessages() })));
   node.replaceWith(box); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
 }
 /* ---- servers (build on a server over SSH) ---- */
@@ -309,7 +334,10 @@ async function refreshChanges() {
   pvAfterRun();
   const box = $('#changes'); box.innerHTML = '';
   if (!st.changes.length) return;
-  box.append(el('div', { class: 'chbar' }, el('span', { text: st.changes.length + (st.changes.length === 1 ? ' file changed' : ' files changed') }), el('span', { class: 'spacer' }), el('button', { class: 'btn', text: 'Review', onclick: openChanges })));
+  // The bar can be closed; it comes back by itself when the agent changes more files (or with /changes).
+  const sig = st.chatId + '|' + st.changes.map(f => f.path + ':' + ((f.diff || '').length)).join(',');
+  if (st.dismissedChanges === sig) return;
+  box.append(el('div', { class: 'chbar' }, el('span', { text: st.changes.length + (st.changes.length === 1 ? ' file changed' : ' files changed') }), el('span', { class: 'spacer' }), el('button', { class: 'btn', text: 'Review', onclick: openChanges }), el('button', { class: 'chx', title: 'Hide (type /changes to bring it back)', 'aria-label': 'Hide', text: '×', onclick: () => { st.dismissedChanges = sig; box.innerHTML = ''; } })));
 }
 function openChanges() {
   const list = el('div', { class: 'chlist' });
@@ -395,7 +423,14 @@ function appendItem(it) {
 function patchItem(id, patch) {
   const it = st.items.find(i => i.id === id); if (!it) return;
   const stick = nearBottom(); Object.assign(it, patch);
-  const old = col().querySelector(`[data-id="${id}"]`); if (old) { const open = old.open; const n = renderItem(it); if (open && patch.live !== false) n.open = true; old.replaceWith(n); }
+  const old = col().querySelector(`[data-id="${id}"]`);
+  // A thought that is still streaming is updated in place: replacing the whole element restarted the spinner (the blink)
+  // and reset scroll positions, which made the page jump while you were scrolling.
+  if (old && it.kind === 'thought' && it.live && patch.live !== false && patch.text !== undefined) {
+    const box = old.querySelector('.thought');
+    if (box) { const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 24; box.textContent = it.text; if (atEnd) box.scrollTop = box.scrollHeight; if (stick) toBottom(); return; }
+  }
+  if (old) { const open = old.open; const n = renderItem(it); if (open && patch.live !== false) n.open = true; old.replaceWith(n); }
   renderWorking(); document.querySelectorAll('.callwrap.live .out').forEach(p => { p.scrollTop = p.scrollHeight; }); if (stick && (it.live || it.kind === 'tools')) toBottom();
 }
 

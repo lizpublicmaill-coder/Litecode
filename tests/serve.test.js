@@ -9,7 +9,8 @@ const path = require('path');
 function mockProvider() {
   return new Promise(r => {
     const s = http.createServer((req, res) => {
-      let b = ''; req.on('data', d => b += d); req.on('end', () => {
+      let b = ''; req.on('data', d => b += d); req.on('end', async () => {
+        if (/THINKSLOW/.test(b)) await new Promise(r => setTimeout(r, 9000));
         const j = JSON.parse(b), tools = j.tools && j.tools.length, nt = j.messages.filter(m => m.role === 'tool').length;
         const wants = j.messages.some(m => m.role === 'user' && /WRITE/.test(m.content));
         s.bodies.push(j);
@@ -356,4 +357,55 @@ test('server: shell output streams live and one command can be stopped without s
     assert.equal(j.items.filter(i => i.kind === 'assistant').pop().text, 'sleep done', 'the task carried on after the command was stopped');
     assert.equal((await call('POST', '/api/kill', { callId: 'nope' })).status, 404);
   } finally { done(); }
+});
+
+
+test('long thinking: shows Keep waiting / Stop, keeps working, and finishes normally', async () => {
+  const t = await setup({ stallMinutes: 0.05 });
+  try {
+    await t.call('POST', '/api/send', { text: 'THINKSLOW please' });
+    const stall = await t.until(async () => { const st = (await t.call('GET', '/api/state')).json; return st.items.find(i => i.kind === "stall"); }, 8000);
+    assert.ok(stall.minutes >= 1);
+    assert.strictEqual((await t.call('POST', '/api/stall')).status, 200);
+    assert.ok(!(await t.call('GET', '/api/state')).json.items.some(i => i.kind === 'stall'), 'prompt goes away after Keep waiting');
+    await t.until(async () => { const st = (await t.call('GET', '/api/state')).json; return !st.running && st.items.some(i => i.kind === "assistant" && /plain reply/.test(i.text)); }, 12000);
+    assert.ok(!(await t.call('GET', '/api/state')).json.items.some(i => i.kind === 'stall'));
+    assert.strictEqual((await t.call('POST', '/api/stall')).status, 400);
+  } finally { t.done(); }
+});
+
+test('long thinking: gives up only after the maximum wait', async () => {
+  const t = await setup({ stallMinutes: 0.05, maxWaitMinutes: 0.1 });
+  try {
+    await t.call('POST', '/api/send', { text: 'THINKSLOW please' });
+    await t.until(async () => { const st = (await t.call('GET', '/api/state')).json; return !st.running && st.items.some(i => i.kind === 'error' && /did not answer/.test(i.text)); }, 12000);
+  } finally { t.done(); }
+});
+
+test('edit keeps the old answer as a version you can flip back to', async () => {
+  const t = await setup();
+  const idle = () => t.until(async () => { const st = (await t.call('GET', '/api/state')).json; return !st.running && st; }, 6000);
+  try {
+    await t.call('POST', '/api/send', { text: 'first prompt' }); await idle();
+    await t.call('POST', '/api/send', { text: 'second prompt' }); let st = await idle();
+    const users = () => st.items.filter(i => i.kind === 'user').map(i => i.text);
+    assert.deepStrictEqual(users(), ['first prompt', 'second prompt']);
+    const ui = st.items.findIndex(i => i.kind === 'user' && i.text === 'first prompt');
+    // edit the FIRST prompt (not just the last one)
+    assert.strictEqual((await t.call('POST', '/api/retry', { ui, text: 'first, edited' })).status, 200); st = await idle();
+    assert.deepStrictEqual(users(), ['first, edited']);
+    assert.deepStrictEqual(st.items[ui].ver, { n: 2, cur: 1 });
+    assert.strictEqual(t.h.state.history.filter(m => m.role === "user").length, 1);
+    // flip back: the original two-prompt conversation returns
+    assert.strictEqual((await t.call('POST', '/api/version', { ui, to: 0 })).status, 200); st = (await t.call('GET', '/api/state')).json;
+    assert.deepStrictEqual(users(), ['first prompt', 'second prompt']); assert.deepStrictEqual(st.items[ui].ver, { n: 2, cur: 0 });
+    assert.strictEqual(t.h.state.history.filter(m => m.role === "user").length, 2);
+    // and forward again
+    await t.call('POST', '/api/version', { ui, to: 1 }); st = (await t.call('GET', '/api/state')).json; assert.deepStrictEqual(users(), ['first, edited']);
+    assert.strictEqual((await t.call('POST', '/api/version', { ui, to: 5 })).status, 400);
+    assert.strictEqual((await t.call('POST', '/api/retry', { ui: 99 })).status, 400);
+    // a third version, then the conversation keeps working
+    await t.call('POST', '/api/retry', { ui, text: 'third try' }); st = await idle(); assert.deepStrictEqual(st.items[ui].ver, { n: 3, cur: 2 });
+    await t.call('POST', '/api/send', { text: 'follow up' }); st = await idle(); assert.deepStrictEqual(users(), ['third try', 'follow up']);
+  } finally { t.done(); }
 });

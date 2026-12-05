@@ -31,6 +31,7 @@ LiteCode is a normal desktop app (Electron): its own window, taskbar icon and in
 ## Power features
 
 - **Tidy and check edits**: after the agent writes a file, LiteCode runs your project's formatter if installed (Prettier with a config, gofmt, ruff, rustfmt) and checks for errors (JS/JSON syntax, Python syntax, TypeScript with the project's own `tsc`). Problems go straight back to the agent so it fixes them. This is a quick check, not a full language server. Turn it off in Settings → General.
+- **Edit any prompt**: hover one of your messages and press Edit (under the bubble). The old answer stays as another version; flip between them with the ‹ 2/3 › arrows. (Prompts from before a chat compaction cannot be edited.)
 - **Undo / redo**: `/undo` and `/redo` for the agent's file changes.
 - **Your own slash commands**: put `review.md` in `<project>/.litecode/commands/` (or in LiteCode's data folder `commands/` for all projects). `/review src/a.js` sends the file's text, with `$ARGUMENTS` replaced. An optional `description:` line sits between `---` lines at the top.
 - **Your own agents**: `<project>/.litecode/agents/reviewer.md` (same format, plus `mode: readonly` or `mode: general`). The main agent can hand jobs to it.
@@ -73,3 +74,7 @@ Unsigned exes work, but Windows SmartScreen shows "Windows protected your PC" �
 Locally on Windows (needs the Windows SDK): `$env:CERT_FILE='C:\path\cert.pfx'; $env:CERT_PASSWORD='...'; pwsh scripts/sign.ps1`.
 
 Notes: a normal certificate still needs some download reputation before SmartScreen stops warning; EV certificates and cloud signing services such as Azure Trusted Signing get there faster but have their own sign-up rules. Each release also ships `SHA256SUMS.txt` so people can verify the download.
+
+## Long thinking
+
+Slow reasoning models can stay quiet for many minutes. LiteCode waits (it has no 5-minute limit like a normal web request). After 5 minutes of silence it shows "Keep waiting / Stop" while the model keeps working; it only gives up by itself after 30 minutes of total silence. Change the times with `stallMinutes` and `maxWaitMinutes` in `config.json`.

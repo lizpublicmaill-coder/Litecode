@@ -46,7 +46,8 @@ async function runAgent({ chat, system, task, taskExtra = {}, history = [], disp
   const abortErr = () => Object.assign(new Error('Aborted'), { name: 'AbortError' });
   for (let step = 0; step < maxSteps; step++) {
     if (signal?.aborted) throw abortErr();
-    const r = await chat(messages, tools, signal, d => onEvent({ t: 'delta', ...d }));
+    onEvent({ t: 'model', on: true });
+    let r; try { r = await chat(messages, tools, signal, d => onEvent({ t: 'delta', ...d })); } finally { onEvent({ t: 'model', on: false }); }
     lastUsage = r.usage || null;
     if (r.usage) onEvent({ t: 'usage', ...r.usage });
     if (r.thinking) onEvent({ t: 'thinking', text: r.thinking });
