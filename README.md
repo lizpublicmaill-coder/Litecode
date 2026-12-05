@@ -43,7 +43,7 @@ LiteCode is a normal desktop app (Electron): its own window, taskbar icon and in
 
 ## Files you get from the build
 
-- **Build LiteCode app** workflow (`desktop.yml`): `LiteCode-<version>-x64.exe` (installer with Start menu and desktop shortcut) and `LiteCode-<version>-portable.exe`.
+- **Build LiteCode app** workflow (`desktop.yml`): `LiteCode-<version>-x64.exe` (installer with Start menu and desktop shortcut).
 - **Build terminal exe** workflow (`cli.yml`): `litecode-cli.exe`, the same agent in a terminal (`litecode --tui` from source).
 
 ## Use
@@ -58,7 +58,7 @@ First run asks where to keep data, then helps you add a provider (key stored on 
 
 ## Build
 
-Push to GitHub: the **Build LiteCode app** workflow (Windows runner) produces the installer and portable app under Actions → Artifacts (and as release files when you push a `v*` tag). Locally: `npm install && npm test`, then `npm run dist:desktop` (app) or `npm run build` (terminal exe), or `npm run desktop` / `npm start` to run from source.
+Push to GitHub: the **Build LiteCode app** workflow (Windows runner) produces the installer under Actions → Artifacts (and as release files when you push a `v*` tag). Locally: `npm install && npm test`, then `npm run dist:desktop` (app) or `npm run build` (terminal exe), or `npm run desktop` / `npm start` to run from source.
 
 See `WINDOWS-TEST.md` for a checklist to run on Windows.
 

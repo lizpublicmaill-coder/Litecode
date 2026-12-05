@@ -10,7 +10,7 @@
     "test": "node --test",
     "tui": "node cli/litecode.js --tui",
     "desktop": "electron .",
-    "dist:desktop": "electron-builder --win nsis portable --publish never"
+    "dist:desktop": "electron-builder --win nsis --publish never"
   },
   "devDependencies": {
     "@yao-pkg/pkg": "^6.5.0",
@@ -42,14 +42,16 @@
       "ui/**",
       "build/icon.png",
       "package.json",
-      "!**/*.md"
+      "!**/*.md",
+      "!**/*.map",
+      "!**/tests/**",
+      "!**/examples/**"
     ],
     "asar": true,
     "win": {
       "icon": "build/icon.ico",
       "target": [
-        "nsis",
-        "portable"
+        "nsis"
       ],
       "artifactName": "LiteCode-${version}-${arch}.${ext}"
     },
@@ -62,10 +64,8 @@
       "shortcutName": "LiteCode",
       "installerIcon": "build/icon.ico",
       "uninstallerIcon": "build/icon.ico",
-      "installerHeaderIcon": "build/icon.ico"
-    },
-    "portable": {
-      "artifactName": "LiteCode-${version}-portable.${ext}"
+      "installerHeaderIcon": "build/icon.ico",
+      "differentialPackage": false
     },
     "linux": {
       "target": [
@@ -79,6 +79,13 @@
         "dmg"
       ],
       "category": "public.app-category.developer-tools"
-    }
+    },
+    "electronLanguages": [
+      "en-US"
+    ],
+    "compression": "maximum",
+    "afterPack": "scripts/after-pack.js",
+    "npmRebuild": false,
+    "removePackageScripts": true
   }
 }
